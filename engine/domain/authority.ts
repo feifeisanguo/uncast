@@ -1,6 +1,12 @@
 import type {City,Genesis} from '../../protocol/model.ts';
 import {compare} from '../core/canonical.ts';
 
+// INF-006: the same quote is used at issuance and when verifying the receipt.
+export function inquiryThreshold(letters:number):number {
+  if(!Number.isSafeInteger(letters)||letters<1||letters>3)throw Error('INVALID_INQUIRY_COST');
+  return [35,65,90][letters-1]!;
+}
+
 type Offices=Pick<Genesis,'cities'|'seats'>;
 export function capital(w:Offices,f:string){
   return w.seats.find(a=>a.factionId===f&&a.role==='ruler')?.cityId??

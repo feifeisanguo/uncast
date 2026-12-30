@@ -6,8 +6,11 @@ import { appointedEfficiency } from '../engine/rules/domain.ts';
 import type { Ration, Script } from '../protocol/model.ts';
 import { digest } from '../simulator/cli.ts';
 
-// Explicit trial coefficients, compiled and locked before Genesis. No plan or receipt injection.
-const rules = compileRuleset([{
+import {loadRuleset} from '../simulator/loader.ts';
+const standard=await loadRuleset('.','standard',digest);
+const policy=standard.packs.find(p=>p.manifest.id===standard.bindings['gameplay.policy'])!;
+// Explicit trial coefficients plus the same policy provider as the primary preset.
+const rules = compileRuleset([policy,{
   manifest: {
     id: 'supply-trial', version: '1.0.0', protocolVersion: 1, description: 'ECO-004/005 supply vectors.',
     state: { tier: 'L0' }, modules: { content: { entry: 'rates.json' }, rules: { entry: 'rules.json', runtime: 'declarative' } },
@@ -20,7 +23,7 @@ const rules = compileRuleset([{
       { hook: 'W5.attrition', op: 'attrition' }, { hook: 'C3.governance', op: 'governance' },
     ],
   },
-}], { id: 'trial', plugins: ['supply-trial'], bindings: {} }, digest);
+}], { id: 'trial', plugins: ['supply-trial',policy.manifest.id], bindings: {'gameplay.policy':policy.manifest.id} }, digest);
 
 function fixture(agriculture: number, grain: number): Script {
   return {

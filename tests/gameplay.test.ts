@@ -23,10 +23,10 @@ function single(p:PluginPack) {
   return compile([p],{['gameplay.'+p.manifest.id]:p.manifest.id});
 }
 
-test('PLUGIN-001: six explicit recipes, exact selection, independent L0 slots and reverse discovery',async()=>{
-  const counts={standard:8,heavy:8,chronicled:9,weather:9,anchored:10,fieldcraft:7};
+test('PLUGIN-001: seven explicit recipes, exact selection, independent L0 slots and reverse discovery',async()=>{
+  const counts={standard:12,heavy:12,chronicled:13,weather:13,anchored:14,fieldcraft:11,reform:9};
   const manifests=Array.from(new Bun.Glob('plugins/*/manifest.json').scanSync());
-  expect(manifests).toHaveLength(13);
+  expect(manifests).toHaveLength(18);
   const sources=new Map<string,PluginPack>();
   for(const [id,count] of Object.entries(counts)) {
     const rules=await loadRuleset('.',id,digest);
@@ -35,10 +35,11 @@ test('PLUGIN-001: six explicit recipes, exact selection, independent L0 slots an
     const alternative=id==='fieldcraft';
     expect(rules.bindings).toMatchObject(alternative?{'gameplay.initiative':id,'gameplay.tactics':id}:bindings);
     expect(rules.hooks).toMatchObject({'W4.initiative':alternative?id:'initiative','W0.tactics':alternative?id:'tactics','W4.battle':'skirmish'});
-    expect(rules.gameplay).toEqual(alternative?{
+    const {initiative,tactics}=rules.gameplay!;
+    expect({initiative,tactics}).toEqual(alternative?{
       initiative:{recon:1,terrainPrep:3,commandPrep:1},tactics:{command:60,techniques:[{...drill,commandCost:40,powerPermille:1500}]},
     }:defaults);
-    expect(rules.lock).toMatchObject({hostVersion:'1.8.0',gameplay:rules.gameplay,hooks:rules.hooks,bindings:rules.bindings});
+    expect(rules.lock).toMatchObject({hostVersion:'1.9.0',gameplay:rules.gameplay,hooks:rules.hooks,bindings:rules.bindings});
   }
   expect(sources.size).toBe(manifests.length);
   for(const rules of [standard,fieldcraft]) {

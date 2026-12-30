@@ -1,0 +1,9 @@
+{
+  "regimes": {
+    "enabled": [
+      "council",
+      "military",
+      "monarchy"
+    ]
+  }
+}

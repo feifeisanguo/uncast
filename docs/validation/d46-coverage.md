@@ -1,4 +1,4 @@
-# Draft 4.6–4.7 · 非界面规则与黄金样例独立核对
+# Draft 4.6–4.9 · 非界面规则与黄金样例独立核对
 
 清单逐项对齐[规则总表](../rules/00-overview.md)的 **117 条定义**与[黄金表](golden-cases.md)的 **44 个向量**。这是清点分母，不是通过数。根目录运行 `bun scripts/coverage.ts` 查索引，`--operators` 运行内核启动前的探针，`--probe` 运行全部直接断言。预期来自规格，不由首次输出定标。
 
@@ -230,14 +230,14 @@
 | G03 | GOV-001 | 算子 | tests/ledgers.test.ts:70 | 下限与无路250隔绝自治 |
 | G04 | GOV-001 | 算子 | tests/ledgers.test.ts:70 | 仅执行因子变化，六个档位边界 |
 | G05 | GOV-003 | 集成 | tests/passage.test.ts:70 | 正式通行协定周3出发，周4途中或周5到期、撤权，ETA空、未到任；有效时只授一次 |
-| G06 | GOV-002 | 领域 | tests/politics.test.ts:171 | 风险6/3/1/0增3真空3周；全程赴任亦增3，C3不重交 |
-| G07 | ECO-004 | 提交 | tests/supply-closure.test.ts:37 | 锁定103，W2实收25/25/25/28；第四周恢复、C2实物和C6终值一致 |
+| G06 | GOV-002 | 领域 | tests/politics.test.ts:191 | 风险6/3/1/0增3真空3周；全程赴任亦增3，C3不重交 |
+| G07 | ECO-004 | 提交 | tests/supply-closure.test.ts:40 | 锁定103，W2实收25/25/25/28；第四周恢复、C2实物和C6终值一致 |
 | G08 | BTL-005、BTL-006 | 算子 | tests/tactics.test.ts:30 | 骑75弩25平原六步，添一兵器遇山禁入 |
 | G09 | BTL-004 | 算子 | tests/battle.test.ts:19 | 无设施老老老精四组 |
 | G10 | ROLE-005、AI-002 | 集成 | tests/room-boundary.test.ts:170 | 两场三断线单位槽，已有模板一份；新增拒绝、维持0费，两个受控席余额均为0 |
-| G11 | INTENT-001 | 集成 | tests/politics.test.ts:189、tests/politics.test.ts:207、tests/season.test.ts:44 | 余1拒绝不扣；余2重送同批只落两笔，恢复一致 |
+| G11 | INTENT-001 | 集成 | tests/politics.test.ts:209、tests/politics.test.ts:227、tests/season.test.ts:44 | 余1拒绝不扣；余2重送同批只落两笔，恢复一致 |
 | G12 | WAR-010 | 提交 | tests/frontline.test.ts:17 | 第2周失城，第3周乙发粮、甲运单挂起，第4周收复；无重复易主或功绩 |
-| G13 | WAR-007 | 集成 | tests/war.test.ts:152、tests/season.test.ts:70 | 同城双成功只开内应一次；W5生成一条军管随周提交，C1一次 |
+| G13 | WAR-007 | 集成 | tests/war.test.ts:167、tests/season.test.ts:70 | 同城双成功只开内应一次；W5生成一条军管随周提交，C1一次 |
 | G14 | WAR-008 | 算子 | tests/domain.test.ts:129 | 传补差零逃4余96；非跨阶段 |
 | G15 | INF-005 | 集成 | tests/disclosure.test.ts:44 | 匿名损失30；未给归因的真实主谋与第三者均不能指名，无定向扣分 |
 | G16 | DIP-007、INF-010 | 领域 | tests/court.test.ts:97、tests/court.test.ts:112、tests/court.test.ts:129、tests/treaties.test.ts:105 | 重复原件和调查仅结一次；私证免罚，C4首准下月一次 |
@@ -247,25 +247,25 @@
 | G20 | KERNEL-001 | 集成 | tests/season.test.ts:135 | 同一冻结输入下反转两场的实际求值次序，逐提交比事件、摘要与全档 |
 | G21 | AI-006 | 领域 | tests/strategy.test.ts:166、tests/tactics.test.ts:52 | 同攻解析结果相等损12/9费1/0；内核另比维持兵数与军籍 |
 | G22 | ERA-001 | 集成 | tests/era.test.ts:56 | 缺骑兵映射拒绝且旧头未动；合法迁移后旧帧可读、追查23至24周过期 |
-| G23 | LIFE-005 | 领域 | tests/life.test.ts:148 | 无继承者观战、接手候选，竞争败者仍有等待入口 |
+| G23 | LIFE-005 | 领域 | tests/life.test.ts:183 | 无继承者观战、接手候选，竞争败者仍有等待入口 |
 | G24 | PACK-001 | 集成 | tests/admission.test.ts:81、tests/admission.test.ts:126 | 完好船坞缺科技拒绝；补足后允许实际扣款，易主不继承 |
 | G25 | PACK-002 | 提交 | tests/kernel.test.ts:15 | 路线2、4、无、2重开零粮 |
-| G26 | ECO-010、ECO-011 | 领域 | tests/economy.test.ts:201 | 10和20退5，城75私25总100，案留侵占30已还5 |
-| G27 | ECO-005 | 提交 | tests/frontline.test.ts:60、tests/supply-closure.test.ts:68 | W2实扣一次；z属A、a属B，均需1，a实收1、z欠1，军团汇总不再扣账 |
+| G26 | ECO-010、ECO-011 | 领域 | tests/economy.test.ts:204 | 10和20退5，城75私25总100，案留侵占30已还5 |
+| G27 | ECO-005 | 提交 | tests/frontline.test.ts:60、tests/supply-closure.test.ts:71 | W2实扣一次；z属A、a属B，均需1，a实收1、z欠1，军团汇总不再扣账 |
 | G28 | INF-012 | 集成 | tests/disclosure.test.ts:71 | 合法重送仅执行一次，余2，三费批次拒绝；失权后凭单无效、余额同无单对照 |
 | G29 | ECO-002 | 集成 | tests/admission.test.ts:126、tests/admission.test.ts:151 | 锁55人10金1信；成功50445与355，另验锁定拒绝和恢复 |
 | G30 | CLOCK-001 | 集成 | tests/strategy.test.ts:189、tests/tactics.test.ts:72、tests/wave.test.ts:127 | 余1异方次X先，同方次Y先；双场核验拒单、免费维持、兵数、实扣和反序重放 |
-| G31 | ECO-001 | 集成 | tests/season.test.ts:185、tests/policy.test.ts:79 | 换主前后双方方针改令均拒，保留手动，4周各100 |
-| G32 | ECO-006 | 领域 | tests/economy.test.ts:76 | 150锁138续锁12，再锁1拒，释放12后核销余12 |
+| G31 | ECO-001 | 集成 | tests/season.test.ts:185、tests/policy.test.ts:82 | 换主前后双方方针改令均拒，保留手动，4周各100 |
+| G32 | ECO-006 | 领域 | tests/economy.test.ts:79 | 150锁138续锁12，再锁1拒，释放12后核销余12 |
 | G33 | VIEW-001 | 集成 | tests/disclosure.test.ts:122 | 更换隐主与原件号，旁观实际功绩别名、损失和信义同一，迟准扣25一次 |
 | G34 | WAR-008 | 提交 | tests/kernel.test.ts:35 | 前两周耗至6逃4溃96无战无接管 |
 | G35 | ECO-005、BTL-010 | 提交 | tests/registry-closure.test.ts:138、tests/frontline.test.ts:79、tests/registry-closure.test.ts:188 | 同源10队总需3逃4；显式20队同场普通攻击共池损10。独立指令仍不能绕过锁 |
 | G36 | WAR-003 | 提交 | tests/kernel.test.ts:27 | 初粮9第三周付清末周欠付64 |
-| G37 | LIFE-010 | 集成 | tests/life.test.ts:221、tests/season.test.ts:161 | 跨周暂控，重送仅扣1点，100人建势力一次，再下周换席；断控不复用 |
+| G37 | LIFE-010 | 集成 | tests/life.test.ts:256、tests/season.test.ts:161 | 跨周暂控，重送仅扣1点，100人建势力一次，再下周换席；断控不复用 |
 | G38 | BTL-003 | 算子 | tests/battle.test.ts:27 | 在列19人次28伤1人次2常规 |
 | G39 | BTL-014、BTL-011 | 提交 | tests/linked.test.ts:50、tests/pursuit.test.ts:13 | 溃89死3伤6俘2，另核W5退场无追击 |
-| G40 | ROLE-007 | 领域 | tests/life.test.ts:162、tests/politics.test.ts:137 | 已守城45查实后53，待审45重放不增；领域C4至C6非整局提交 |
-| G41 | GOV-001 | 提交 | tests/frontline.test.ts:49、tests/supply-closure.test.ts:101 | 四关隘与实任太守、忠诚和清明生成W0执行1080，路径800，结果864，客户端无内部因子 |
+| G40 | ROLE-007 | 领域 | tests/life.test.ts:197、tests/politics.test.ts:157 | 已守城45查实后53，待审45重放不增；领域C4至C6非整局提交 |
+| G41 | GOV-001 | 提交 | tests/frontline.test.ts:49、tests/supply-closure.test.ts:104 | 四关隘与实任太守、忠诚和清明生成W0执行1080，路径800，结果864，客户端无内部因子 |
 | G42 | LIFE-003 | 集成 | tests/room-boundary.test.ts:65、tests/room-boundary.test.ts:120、tests/room-boundary.test.ts:134、tests/room-boundary.test.ts:154 | 真实候选，锁b拒改答，C6故障重放，截止优先、挂起不抽、全档重连 |
 | G43 | GOV-002、BTL-017 | 规格 | — | 内存删除C3、参数类型或联合末项均拒，合法Train或Rest通过 |
 | G44 | BTL-016、BTL-019 | 提交 | tests/registry-closure.test.ts:45、tests/registry-closure.test.ts:79、tests/registry-closure.test.ts:104 | 首征、拆合后士气32与180人次不变；跨月再征保留原批士气与供给线 |

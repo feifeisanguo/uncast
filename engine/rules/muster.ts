@@ -1,7 +1,7 @@
 import type { City, Genesis, Intent, Roster, Seat, Unit } from '../../protocol/model.ts';
 import { canonical, compare } from '../core/canonical.ts';
 import { admitted, musterQuote } from './admission.ts';
-import { recruitCap } from './policy.ts';
+import { recruitCap, type PolicyTable } from './policy.ts';
 import { activeTroopTypes,verifyRoster } from './roster.ts';
 
 type Action = 'attack' | 'hold' | 'sendGrain' | 'rest' | 'recover' | 'recruit';
@@ -52,7 +52,7 @@ function available(n: number | undefined, cost: number): n is number {
 // M4: all orders in this window are ordinary office orders (ROLE-006, INTENT-001).
 // Residents and monthly places are per person; quotes and city letters are per order.
 export function reserveMusters(g: Genesis & { domains?: { economy?: unknown } }, rosters: readonly Roster[], intents: readonly Intent[],
-  letters: Readonly<Record<string, number>>, locked: readonly string[]):
+  letters: Readonly<Record<string, number>>, locked: readonly string[], policy?:PolicyTable):
   { locks: MusterLock[]; rejected: { id: string; reason: string }[] } {
   const locks: MusterLock[] = [], rejected: { id: string; reason: string }[] = [];
   const reserved = new Map<string, { persons: number; gold: number; orders: number }>();
@@ -90,7 +90,7 @@ export function reserveMusters(g: Genesis & { domains?: { economy?: unknown } },
     }
     const used = reserved.get(cityId) ?? { persons: 0, gold: 0, orders: 0 };
     const baseCap = Number(BigInt(populationPersons) * BigInt(cityMorale) / 50_000n);
-    const cap = recruitCap(baseCap, cityId, g.domains?.economy);
+    const cap = recruitCap(baseCap, cityId, g.domains?.economy, policy);
     if (amount > Math.min(cap, populationPersons) - used.persons) { reject('CAP_EXCEEDED'); continue; }
     const quote = musterQuote(g, unitId, amount);
     if (quote === null) { reject('NO_QUOTE'); continue; }

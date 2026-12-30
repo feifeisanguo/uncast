@@ -1,5 +1,7 @@
 import {describe,expect,test} from 'bun:test';
 import {domainInputs} from '../engine/core/queries.ts';
+import {loadRuleset} from '../simulator/loader.ts';
+import {digest} from '../simulator/cli.ts';
 import type {Action,Context,Frame,Notice,Params} from '../protocol/domain.ts';
 import type {Phase} from '../protocol/model.ts';
 import {initControls} from '../engine/rules/conquest.ts';
@@ -7,6 +9,7 @@ import {verifyRosters} from '../engine/rules/roster.ts';
 import {marching,war} from '../engine/rules/war.ts';
 import {canonical} from '../engine/core/canonical.ts';
 
+const rules=await loadRuleset('.','standard',digest);
 // A --4-- B --4-- C. E has approaches to B and C; F is a second attacker.
 function fixture(){
   const cities=['A','B','C','D','E','F'].map(id=>({id,ownerId:id==='E'?'east':id==='F'?'west':'north',
@@ -19,7 +22,7 @@ function fixture(){
     seats:['north','east','west'].map(id=>({id,factionId:id,weeklyActionLimit:6,role:'ruler'})),
     rosters:units.map(u=>({unitId:u.id,troopType:'spear',dead:0,cohorts:[{id:'c'+u.id,status:'active',training:50,battleCount:1,troopCount:u.troopCount}]}))};
   const state=war.init(world),events:Notice[]=[];
-  const ctx:Context={phase:'W0',actor:null,world,weekIndex:0,lockedIds:[],hungryIds:[],besiegedIds:[],orders:[],states:domainInputs('war',{},{},[]),events};
+  const ctx:Context={phase:'W0',actor:null,world,weekIndex:0,lockedIds:[],hungryIds:[],besiegedIds:[],orders:[],states:domainInputs('war',{},{gameplay:rules.gameplay},[]),events};
   let seq=0;
   function step(phase:Phase,o:Action|null=null){
     const result=war.apply(state,{...ctx,weekIndex:world.weekIndex,phase,actor:o?world.seats.find(x=>x.id===o.seatId)!:null,
@@ -69,7 +72,7 @@ describe('WAR-002/003: physical route and one supply store',()=>{
     const {world,ctx,state,order,week}=fixture();
     world.controls[1]!.militaryControlId='east';
     ctx.states=domainInputs('war',{treaties:{declarations:[],agreements:[{beneficiary:'north',revokedAt:null,
-      terms:{actionType:'passage',obligorId:'east',startWeekIndex:0,endWeekIndex:1}}]}},{},[]);
+      terms:{actionType:'passage',obligorId:'east',startWeekIndex:0,endWeekIndex:1}}]}},{gameplay:rules.gameplay},[]);
     expect(order('march',{unitId:'u0',toCityId:'C'})).toBeUndefined();week();week();
     expect(state.transits[0]).toMatchObject({nodeId:'B',supplyCityId:'A'});expect(world.units[0]!.cityId).toBe('A');
     week();expect(state.transits[0]!.etaWeekIndex).toBeNull();expect(world.units[0]!.cityId).not.toBe('C');
@@ -102,10 +105,10 @@ describe('WAR-004: W3 admission',()=>{
     ctx.events=[{kind:'fed',ledger:'material',data:{cityId:'B',shares:[{id:'u0',paidMilli:500,needMilli:600}]}}];
     step('W2');step('W2');step('W3');expect(logs('supplySettled')).toEqual([{unitId:'u0',cityId:'B',paidMilli:500,shortfallMilli:100,routeLost:false}]);
     ctx.events=[];world.weekIndex++;
-    ctx.states=domainInputs('war',{},{encounters:[{attackerUnitId:'u3',targetUnitId:'u0'}]},[]);week();
+    ctx.states=domainInputs('war',{},{gameplay:rules.gameplay,encounters:[{attackerUnitId:'u3',targetUnitId:'u0'}]},[]);week();
     expect(state.transits[0]).toMatchObject({nodeId:'B',etaWeekIndex:null});
     expect(world.units[1]!.troopCount).toBe(100);expect(logs('contactRequested')).toEqual([]);
-    ctx.states=domainInputs('war',{},{},[]);week();expect(world.units[1]!.troopCount).toBe(120);
+    ctx.states=domainInputs('war',{},{gameplay:rules.gameplay},[]);week();expect(world.units[1]!.troopCount).toBe(120);
     expect(logs('forceAdmitted')).toHaveLength(1);
   });
   test('evade uses real formation speed; below the guarantee does not imply combat',()=>{
@@ -135,6 +138,18 @@ describe('WAR-005/006/007: siege is not a second battle resolver',()=>{
       expect(world.controls[2]!.gateDurability).toBe(100);expect(state.sieges).toEqual([]);
       expect(logs('occupationProposed')).toEqual([]);expect(logs('siegeSet')).toEqual([]);
     }
+  });
+  test('missing or malformed selection fails closed; the gate cannot use a disabled method either',()=>{
+    const {ctx,state,order}=fixture(),before=canonical(state);
+    ctx.states={};
+    expect(()=>order('siege',siege,'east')).toThrow('MISSING_HOOK:W0.siege');
+    ctx.states={siege:{methods:['tunnel'],tunnelWeeks:[1]}};
+    expect(()=>order('siege',siege,'east')).toThrow('INVALID_SIEGE');
+    ctx.states={siege:{methods:['blockade'],tunnelWeeks:[3]}};
+    expect(order('siege',siege,'east')).toBe('methodDisabled');
+    expect(order('openGate',opening)).toBe('methodDisabled');
+    expect(order('siege',{...siege,method:'blockade',encirclement:59},'east')).toBe('undefinedSiegeBand');
+    expect(canonical(state)).toBe(before);
   });
   test('explicit trial bands, pause/resume, encirclement and actual shortage required',()=>{
     const {order,week,ctx,state,logs}=fixture();

@@ -1,0 +1,29 @@
+{
+  "id": "regimes",
+  "version": "1.0.0",
+  "protocolVersion": 1,
+  "description": "开放君主、合议、军府三种政体，不改变各政体的审批条件。",
+  "modules": {
+    "content": {
+      "entry": "gameplay.json"
+    },
+    "rules": {
+      "entry": "rules.json",
+      "runtime": "declarative"
+    }
+  },
+  "provides": {
+    "gameplay.regimes": "1.0.0"
+  },
+  "state": {
+    "tier": "L0"
+  },
+  "capabilities": {
+    "read": [
+      "regimeKind"
+    ],
+    "propose": [
+      "regimeOptions"
+    ]
+  }
+}

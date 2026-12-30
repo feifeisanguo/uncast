@@ -103,9 +103,21 @@ function campaignOrder(s:WarState,ctx:Context,actor:Seat,o:Action,events:Notice[
   s.campaigns.push(binding);
   events.push(notice('campaignBound',{...binding,suspendedSeats:[actor.id]},'authority'));
 }
+function siegeRules(ctx:Context){
+  const config=ctx.states.siege;
+  if(!config)throw Error('MISSING_HOOK:W0.siege');
+  const {methods,tunnelWeeks}=config;
+  if(!Array.isArray(methods)||!methods.length||methods.some(m=>!specs.siege.fields.method.includes(m))||
+    new Set(methods).size!==methods.length||!Array.isArray(tunnelWeeks)||!tunnelWeeks.length||
+    tunnelWeeks.some(n=>!Number.isSafeInteger(n)||n<2||n>4)||new Set(tunnelWeeks).size!==tunnelWeeks.length)
+    throw Error('INVALID_SIEGE');
+  return config;
+}
 function siegeOrder(s:WarState,ctx:Context,u:Unit,o:Action,scope:Campaign|undefined){
   const a=o.args,method=a.method as Method,cityId=String(a.cityId),w=ctx.world,defenderId=control(w,cityId);
   if(!specs.siege.fields.method.includes(method))return 'unknownMethod';
+  const {methods,tunnelWeeks}=siegeRules(ctx);
+  if(!methods.includes(method))return 'methodDisabled';
   if(!defenderId||!hostile(ctx,u.ownerId,defenderId)||!canReach(w,u,cityId))return 'outOfScope';
   const old=s.fronts.find(f=>f.unitId===u.id);
   if(scope?.outcome)return 'campaignEnded';
@@ -116,7 +128,10 @@ function siegeOrder(s:WarState,ctx:Context,u:Unit,o:Action,scope:Campaign|undefi
   if(!Number.isSafeInteger(encirclement)||encirclement<0||encirclement>100)return 'missingEncirclement';
   if(ring&&encirclement<60&&!a.experimentalBands)return 'undefinedSiegeBand';
   if(!ring&&a.encirclement!==undefined)return 'invalidOverride';
-  if(method==='tunnel'?![2,3,4].includes(Number(a.tunnelWeeks)):a.tunnelWeeks!==undefined)return 'missingSiegeConfig';
+  if(method==='tunnel'){
+    if(typeof a.tunnelWeeks!=='number')return 'missingSiegeConfig';
+    if(!tunnelWeeks.includes(a.tunnelWeeks))return 'tunnelWeeksDisabled';
+  }else if(a.tunnelWeeks!==undefined)return 'missingSiegeConfig';
   const effect=method==='fire'?'igniteStores':method==='flood'?'breachLevee':undefined;
   if(a.initialEffect!==effect)return 'missingSiegeConfig';
   if(!ring&&w.cities.find(c=>c.id===cityId)?.cityDefense===undefined)return 'missingSiegeConfig';
@@ -137,7 +152,8 @@ function issue(s:WarState,ctx:Context,o:Action,events:Notice[]):string|undefined
     const city=w.cities.find(c=>c.id===a.cityId),factionId=String(a.factionId);
     // The military ruler may surrender a captured gate without receiving tax or appointment rights.
     if(!city||control(w,city.id)!==actor.factionId||!(actor.role==='ruler'||authorized(actor,city,'attack'))||
-      !hostile(ctx,factionId,actor.factionId)||!['persuade','insider'].includes(String(a.method)))return 'outOfScope';
+      !hostile(ctx,factionId,actor.factionId)||!specs.openGate.fields.method.some(m=>m===a.method))return 'outOfScope';
+    if(!siegeRules(ctx).methods.some(m=>m===a.method))return 'methodDisabled';
     const campaignId=a.campaignId===undefined?null:String(a.campaignId);
     if(campaignId!==null&&!s.campaigns.some(c=>c.campaignId===campaignId&&!c.ended&&c.theaterId===city.id&&
       w.seats.some(p=>p.id===c.seatId&&p.factionId===factionId)))return 'outOfScope';

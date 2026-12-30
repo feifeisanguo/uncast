@@ -1,5 +1,6 @@
 import type {Action,Frame,Notice} from '../../protocol/domain.ts';
-import {canonical} from '../core/canonical.ts';
+import type {LinkedEffect} from '../../protocol/effects.ts';
+import {proposeLinkedEffect} from './proposals.ts';
 import {relocateVeterans} from '../rules/registry.ts';
 import type {PoliticsState} from '../rules/politics.ts';
 
@@ -14,38 +15,59 @@ export function rewardPayment(receipts:readonly (Notice & {source?:string})[]|un
   }
 }
 
-function receipt(events:readonly Notice[],ledger:Notice['ledger'],kind:string){
-  const rows=events.filter(e=>e.kind===kind);
-  if(rows.length!==1||rows[0]!.ledger!==ledger)throw Error('INVALID_DOMAIN_RECEIPT');
-  return rows[0]!.data as Record<string,unknown>;
+type States=Record<string,unknown>;
+type Writable=(id:string)=>unknown;
+type Rejection='insufficientBudget';
+
+// Missing/empty accounts are business rejections. Corruption of an existing
+// balance or of the detached copy must abort the transaction instead.
+function spend(balance:number|undefined,amount:number,write:(next:number)=>void):Rejection|undefined {
+  if(balance===undefined)return 'insufficientBudget';
+  if(!Number.isSafeInteger(balance)||balance<0)throw Error('INVALID_LINKED_BALANCE');
+  if(balance<amount)return 'insufficientBudget';
+  write(balance-amount);
+}
+function factionPool(state:unknown,factionId:string){
+  const rows=(state as PoliticsState).pools.filter(p=>p.factionId===factionId);
+  if(rows.length>1)throw Error('DUPLICATE_FACTION_POOL');
+  return rows[0];
 }
 
-// The domain authorizes an action and quotes its fees. The host posts shared
-// costs and linked transfers only on the transaction draft, never on rejection.
-export function postLinkedReceipts(world:Frame,states:Record<string,unknown>,order:Action,events:readonly Notice[],writable:(id:string)=>unknown){
-  const {domain,action,seatId,intentId,args}=order;
-  if(domain==='intel'&&action==='inquire'){
-    const fee=receipt(events,'information','inquiryAccepted');
-    const cityId=String(args.cityId),letters=args.method==='open'?Number(args.letters):0,quota=args.method==='covert'?1:0;
-    if(fee.inquiryId!==intentId||fee.applicantId!==seatId||fee.method!==args.method||fee.cityWorkOrder!==letters||
-      fee.factionQuota!==quota||!Number.isSafeInteger(letters)||letters<0||letters>3)throw Error('INVALID_DOMAIN_RECEIPT');
-    if(letters){
-      if(!(world.letters[cityId]!>=letters))return 'insufficientBudget';
-      world.letters[cityId]=world.letters[cityId]!-letters;
+// Private by design: no domain can submit its own unverified write set.
+function post(effect:LinkedEffect,world:Frame,states:States,writable:Writable):Rejection|undefined {
+  switch(effect.kind){
+    case 'spendCityWorkOrder':{
+      const {cityId}=effect.owner;
+      return spend(world.letters[cityId],effect.cost.cityWorkOrder,next=>{world.letters[cityId]=next;});
     }
-    // With no shared faction pool, intel tracks its own seasonal allowance.
-    if(quota&&states.politics){
-      const faction=world.seats.find(a=>a.id===seatId)?.factionId;
-      const pool=(writable('politics') as PoliticsState).pools.find(p=>p.factionId===faction);
-      if(!pool||pool.factionQuota<quota)return 'insufficientBudget';
-      pool.factionQuota-=quota;
+    case 'spendFactionQuota':{
+      const {account,factionId}=effect.owner;
+      if(!states[account])return; // Standalone intel owns its own allowance.
+      const balance=factionPool(states[account],factionId)?.factionQuota;
+      return spend(balance,effect.cost.factionQuota,next=>{
+        const pool=factionPool(writable(account),factionId);
+        if(!pool||pool.factionQuota!==balance)throw Error('INVALID_LINKED_DRAFT');
+        pool.factionQuota=next;
+      });
     }
+    case 'relocateVeterans':{
+      const {account,fromCityId,toCityId}=effect.owner,registry=states[account];
+      if(!registry)return;
+      const next=relocateVeterans(registry,fromCityId,toCityId,effect.remainingPersons,effect.source.flowId);
+      if(next!==registry)states[account]=next;
+      return;
+    }
+    default:effect satisfies never;throw Error('UNKNOWN_LINKED_EFFECT');
   }
-  if(domain==='economy'&&action==='migrate'){
-    const flow=receipt(events,'material','personsMoved'),flowId=canonical([seatId,intentId]);
-    const from=String(args.cityId),to=String(args.toCityId),left=world.cities.find(c=>c.id===from)?.populationPersons;
-    if(flow.flowId!==flowId||flow.fromCityId!==from||flow.toCityId!==to||flow.persons!==args.persons||left===undefined)
-      throw Error('INVALID_DOMAIN_RECEIPT');
-    if(states.registry)states.registry=relocateVeterans(states.registry,from,to,left,flowId);
-  }
+}
+
+// consumed belongs to one isolated attempt, just like states and writable.
+export function postLinkedReceipts(world:Frame,states:States,order:Action,events:readonly Notice[],writable:Writable,
+  consumed?:Set<string>):Rejection|undefined {
+  const effect=proposeLinkedEffect(world,order,events);
+  if(!effect)return;
+  if(consumed?.has(effect.businessKey))throw Error('DUPLICATE_LINKED_EFFECT');
+  const reason=post(effect,world,states,writable);
+  if(!reason)consumed?.add(effect.businessKey);
+  return reason;
 }

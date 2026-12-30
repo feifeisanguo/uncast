@@ -791,13 +791,13 @@ function apply(state:EconomyState,ctx:Context,order:Action|null):Result<EconomyS
 export const economy:Domain<EconomyState>={
   id:'economy',specs,phases:['M0','M4','W0','W1','W2','W5','C1','C2','C4'],init,apply,
   totals:s=>({gold:sum(s.accounts.map(a=>a.gold)),food:sum(s.accounts.map(a=>a.grain)),people:sum(s.pendingResidents.map(l=>l.persons))}),
-  view(s,seat,w) {
+  view(s,seat,w,inputs) {
     const own=privateKey(seat.id);
     const visible=(id:string)=>id===own || (id.startsWith('city:') && allowed(w,seat,id.slice(5)));
     return {
       privateGold:stock(s,w,own).gold,privateGrain:stock(s,w,own).grain,availableGold:available(s,w,own),
       policies:s.policies.filter(p=>allowed(w,seat,p.cityId) && s.grants.some(g=>g.cityId===p.cityId && g.seatId===seat.id))
-        .map(p=>({cityId:p.cityId,policy:p.policy,defensePermille:defensePermille(p)})),
+        .map(p=>({cityId:p.cityId,policy:p.policy,defensePermille:defensePermille(p,inputs?.policy)})),
       markets:s.markets.map(({marketId,index,next})=>({marketId,index,next})),
       charges:s.charges.filter(q=>visible(q.walletId)),loans:s.loans.filter(l=>visible(l.walletId)),
       claims:s.claims.filter(c=>c.seatId===seat.id).map(({caseId,assetId,illicit,paid,ruling})=>

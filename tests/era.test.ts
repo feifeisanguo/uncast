@@ -35,18 +35,18 @@ function open(path=':memory:',readOnly=false){const db=new SQLiteStore(path,read
 afterEach(()=>{for(const db of stores.splice(0))db.close();});
 
 test('PLUGIN-001: host pins the whole L3 declaration, never a runtime or self-asserted trust',()=>{
-  const clock={boundary:'CLOCK-001',implementation:'kernel.d4.8',unload:'never'} as const;
+  const clock={boundary:'CLOCK-001',implementation:'kernel.d4.9',unload:'never'} as const;
   expect(rules.boundaries).toEqual({'era-anchor':clock});
-  expect(rules.lock).toMatchObject({hostVersion:'1.8.0',boundaries:rules.boundaries});
+  expect(rules.lock).toMatchObject({hostVersion:'1.9.0',boundaries:rules.boundaries});
   expect(plain.boundaries).toEqual({});
   expect(plain.lock).not.toHaveProperty('boundaries');
   expect(compile([...rules.packs].reverse())).toEqual(rules);
   expect(Object.isFrozen(rules.packs[0]!.files)).toBe(true);
-  for(const patch of [{id:'official'},{version:'1.2.0'},{version:'2.0.0'},{metadata:{author:'official'}},{state:{tier:'L0'}},
+  for(const patch of [{id:'official'},{version:'1.2.0'},{version:'1.3.0'},{version:'2.0.0'},{metadata:{author:'official'}},{state:{tier:'L0'}},
     {capabilities:{read:[],propose:[]}},{modules:{boundary:{entry:'clock.json',runtime:'declarative'}}}]){
     expect(()=>revise('era-anchor',p=>Object.assign(p.manifest,patch))).toThrow();
   }
-  for(const patch of [{unload:'freeze'},{implementation:'foreign'},{implementation:'kernel.d4.6'},{implementation:'kernel.d4.7'},{boundary:'battle_resolve'},{exec:'run.js'}]){
+  for(const patch of [{unload:'freeze'},{implementation:'foreign'},{implementation:'kernel.d4.6'},{implementation:'kernel.d4.7'},{implementation:'kernel.d4.8'},{boundary:'battle_resolve'},{exec:'run.js'}]){
     expect(()=>revise('era-anchor',p=>{p.files['clock.json']={...clock,...patch};})).toThrow();
   }
   expect(()=>revise('harvest',p=>{p.manifest.state={tier:'L3'};})).toThrow();

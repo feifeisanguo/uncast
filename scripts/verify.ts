@@ -41,6 +41,12 @@ assert.deepEqual(initiative.state.units.map(u=>[u.id,u.troopCount]),[['A',0],['B
 const replacement=await simulate(['--preset','fieldcraft','--scenario','initiative','--steps','19','--trace']);
 assert('state' in replacement);
 assert.deepEqual(replacement.state.units.map(u=>[u.id,u.troopCount]),[['A',900],['B',900]]);
+// ECO-001: one script, two explicit providers. Only the agriculture modifier differs here.
+for(const [preset,grain] of [['standard',480],['reform',520]] as const){
+  const trial=await simulate(['--scenario','policy-trial','--preset',preset,'--trace']);
+  assert('state' in trial);
+  assert.deepEqual(trial.state.cities.map(c=>[c.grain,c.gold]),[[grain,240]]);
+}
 let states=0;
 const regular=['ford','reserve','relief','skirmish','veteran','campaign','field-care','conquest','court','frontier','exchange','season','dockyard','recapture','volley','passes'];
 for(const preset of ['standard','heavy','chronicled','weather','anchored'])for(const name of preset==='weather'?['weather','ford','almanac']:preset==='anchored'?['season','court','founding']:regular){

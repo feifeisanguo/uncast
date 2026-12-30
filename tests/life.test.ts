@@ -1,5 +1,7 @@
 import {expect,test} from 'bun:test';
 import {domainInputs} from '../engine/core/queries.ts';
+import {loadRuleset} from '../simulator/loader.ts';
+import {digest} from '../simulator/cli.ts';
 import type {Action,Context,Frame,Notice,Params} from '../protocol/domain.ts';
 import type {Intent,Phase,Seat} from '../protocol/model.ts';
 import {canonical} from '../engine/core/canonical.ts';
@@ -8,6 +10,7 @@ import {courtStep,initCourt} from '../engine/rules/court.ts';
 import {verifyRosters} from '../engine/rules/roster.ts';
 import {life,rankSuccessors,sampleCards,weighInterest} from '../engine/rules/life.ts';
 
+const rules=await loadRuleset('.','standard',digest);
 const player=(id:string,factionId='north',cityId='N'):Seat=>({id,factionId,cityId,characterId:`p.${id}`,weeklyActionLimit:2,
   controller:'human',...factionId==='neutral'?{}:{role:'general'}});
 const free=(id:string,cityId='A')=>player(id,'neutral',cityId);
@@ -19,11 +22,11 @@ function setup(seats:Seat[]=offices,cities=[city('N','north'),city('S','south'),
   const world:Frame={worldId:'life',worldSeed:'trial',cities,roads:[road('A','X'),road('B','X')],seats:structuredClone(seats),
     controls:initControls(cities),rosters:[],units:[],weekIndex:0,letters:{},randomProfile:'zero',remaining:seats.map(s=>({seatId:s.id,points:2}))};
   const h={world,s:life.init(world),events:[] as Notice[],orders:[] as Intent[],inputs:[] as Notice[],
-    domains:{} as Record<string,unknown>,court:initCourt(world),
+    domains:{} as Record<string,unknown>,court:initCourt(world),gameplay:rules.gameplay,
     run(phase:Phase,weekIndex:number,action?:string,args:Params={},seatId='a',sequence=1) {
       const actor=action?world.seats.find(x=>x.id===seatId)!:null;
       const i:Action|null=action?{kind:'act',action,domain:'life',args,weekIndex,seatId,sequence,intentId:`${seatId}.${action}.${weekIndex}.${sequence}`}:null;
-      const ctx:Context={phase,weekIndex,actor,world,orders:h.orders,states:domainInputs('life',h.domains,{court:h.court},[]),events:h.inputs,lockedIds:[],besiegedIds:[],hungryIds:[]};
+      const ctx:Context={phase,weekIndex,actor,world,orders:h.orders,states:domainInputs('life',h.domains,{court:h.court,gameplay:h.gameplay},[]),events:h.inputs,lockedIds:[],besiegedIds:[],hungryIds:[]};
       const before=canonical(h.s),w=canonical(world),result=life.apply(h.s,ctx,i);
       expect(canonical(h.s)).toBe(before);
       if(result.reject) {
@@ -111,6 +114,38 @@ test('LIFE-009 当季实证去重；武 24 封顶和名号上限，融合不升�
   expect(h.get().ranks).toEqual(ranks);expect(h.get().flags).toContain('jointRule');expect(h.notices('reliefClue')).toHaveLength(1);
   h.run('C5',35);expect(h.get().offers.at(-1)!.cards.map(c=>c.id)).not.toContain('ab');
   h.get().ranks={martial:4,civil:4,virtue:4,trade:4,risk:4};expect(h.run('C5',47).events).toEqual([]);
+});
+
+test('LIFE-002/003/004/009 选包权重、融合、名号与传承共用原牌表',()=>{
+  const h=setup([player('a'),player('b')]);
+  const cards=rules.gameplay!.paths!.cards.map(c=>c.path==='martial'?{...c,id:'z',flag:'patrol',title:'巡守'}:c);
+  h.gameplay={paths:{cards,base:7,perFact:3,factCap:1,flagBonus:2}};
+  h.run('M0',0);h.get().ranks.martial=3;h.get().ranks.virtue=2;
+  h.get().flags.push('patrol','heldWatch');
+  h.inputs=[confirm('first','martial'),confirm('second','martial')];
+  expect(h.run('C5',11,'choose',{cardId:'a'}).reject).toBe('invalidChoice');
+  expect(h.run('C5',11,'choose',{cardId:'z'}).reject).toBeUndefined();
+  const original=h.get().offers[0]!.cards;
+  expect(original.map(c=>[c.id,c.weight])).toEqual([['z',12],['ab',7],['b',7]]);
+  h.inputs=[confirm('new','risk')];h.run('C5',11);
+  expect(h.get().offers[0]!.cards).toEqual(original);
+  expect(h.get().titles).toEqual(['巡守']);expect(h.get().ranks.martial).toBe(4);
+  expect(h.run('W0',12,'bequeath',{heirId:'p.b',flagId:'heldWatch'}).reject).toBe('unavailable');
+  expect(h.run('W0',12,'bequeath',{heirId:'p.b',flagId:'patrol'}).reject).toBeUndefined();
+  h.run('C1',15,'trialDeath',{confirm:true});h.run('C1',15);
+  expect(h.get('b').flags).toContain('patrol');expect(h.get('b').flags).not.toContain('heldWatch');
+});
+
+test('LIFE-002 缺少命途、非法权重或融合占名不回退、不发牌',()=>{
+  const h=setup([player('a')]),paths=rules.gameplay!.paths!;
+  h.run('M0',0);h.gameplay=undefined;
+  expect(()=>h.run('C5',11)).toThrow('MISSING_HOOK:C5.paths');
+  for(const patch of [{base:0},{perFact:-1},{factCap:1.5},{flagBonus:NaN},{cards:[]},
+    {cards:paths.cards.map((c,i)=>i?c:{...c,id:'ab'})}]) {
+    h.gameplay={paths:{...paths,...patch}};
+    expect(()=>h.run('C5',11)).toThrow('INVALID_PATHS');
+  }
+  expect(h.get().deckIndex).toBe(0);expect(h.notices('pathsOffered')).toEqual([]);
 });
 
 test('LIFE-008 私有权衡 3/5/2 与 6/1/3；未知不猜测，不改变物资',()=>{

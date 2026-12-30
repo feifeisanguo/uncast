@@ -3,6 +3,7 @@ import type { Seat } from '../../protocol/model.ts';
 import { specs } from '../../protocol/domains/intel.ts';
 import { canonical, compare } from '../core/canonical.ts';
 import { efficiency, findRoute } from './domain.ts';
+import { inquiryThreshold } from '../domain/authority.ts';
 
 const attributes = ['leadership','strength','intellect','politics','charm'] as const;
 type Profile = {seatId:string; fame:number; loyalty:number; previousLoyalty:number; reputation:number;
@@ -202,7 +203,7 @@ function request(s:IntelState,ctx:Context,a:Seat,o:Action,events:Notice[]) {
   if (open) check(!w.units.some(u=>u.cityId===cityId && ctx.lockedIds.includes(u.id)),'battleInspectionLocked');
   check(open ? letters && letters>=1 && letters<=3 : letters===undefined,'insufficientBudget');
   if (covert) check(w.randomProfile!=='full' || ctx.draw,'unregisteredRoll');
-  const threshold=open ? [35,65,90][letters!-1]! : null;
+  const threshold=open ? inquiryThreshold(letters!) : null;
   const season=Math.floor(weekIndex/12),spent=s.budgets.filter(b=>b.season===season);
   const used=spent.reduce((n,b)=>n+(b.cityId===cityId?b.letters:0),0);
   const usedQuota=spent.reduce((n,b)=>n+(b.factionId===factionId?b.quota:0),0);

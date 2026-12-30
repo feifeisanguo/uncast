@@ -8,11 +8,19 @@
     "siege",
     "skirmish",
     "initiative",
-    "tactics"
+    "tactics",
+    "policy",
+    "paths",
+    "regimes",
+    "siege-methods"
   ],
   "bindings": {
     "military.ration": "quartermaster",
     "gameplay.initiative": "initiative",
-    "gameplay.tactics": "tactics"
+    "gameplay.tactics": "tactics",
+    "gameplay.policy": "policy",
+    "gameplay.paths": "paths",
+    "gameplay.regimes": "regimes",
+    "gameplay.siege": "siege-methods"
   }
 }

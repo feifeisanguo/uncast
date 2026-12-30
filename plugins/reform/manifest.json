@@ -1,0 +1,38 @@
+{
+  "id": "reform",
+  "version": "1.0.0",
+  "protocolVersion": 1,
+  "description": "变法试验：提高开发农业加成，调整武途牌序，仅开放合议制，禁用火攻并限定三周地道。",
+  "modules": {
+    "content": {
+      "entry": "gameplay.json"
+    },
+    "rules": {
+      "entry": "rules.json",
+      "runtime": "declarative"
+    }
+  },
+  "provides": {
+    "gameplay.policy": "1.0.0",
+    "gameplay.paths": "1.0.0",
+    "gameplay.regimes": "1.0.0",
+    "gameplay.siege": "1.0.0"
+  },
+  "state": {
+    "tier": "L0"
+  },
+  "capabilities": {
+    "read": [
+      "policyKind",
+      "pathFacts",
+      "regimeKind",
+      "siegePlan"
+    ],
+    "propose": [
+      "policyModifiers",
+      "pathWeights",
+      "regimeOptions",
+      "siegeOptions"
+    ]
+  }
+}

@@ -8,15 +8,28 @@ import { applyAttritionToRoster, verifyRoster } from './roster.ts';
 // LIFE trial profile. neutral is reserved for cities without any of the three powers.
 // A roleless seat there starts with its own genesis stores, never a share of the city.
 const neutral = 'neutral';
-const paths = ['martial','civil','virtue','trade','risk'] as const;
-type Path = typeof paths[number];
-const deck = [
-  {id:'a',path:'martial',flag:'heldWatch',title:'百战将'},
-  {id:'b',path:'civil',flag:'checkedBooks',title:'经纶手'},
-  {id:'c',path:'virtue',flag:'sharedMeal',title:'仁者'},
-  {id:'d',path:'trade',flag:'openedMarket',title:'货殖家'},
-  {id:'e',path:'risk',flag:'crossedAtNight',title:'奇谋士'},
-] as const;
+type Paths = NonNullable<Context['states']['paths']>;
+type Path = Paths['cards'][number]['path'];
+const ranks = {martial:0,civil:0,virtue:0,trade:0,risk:0} satisfies Record<Path,number>;
+const fusionId='ab',fusionFlag='jointRule';
+function pathRules(ctx:Context):Paths {
+  const config=ctx.states.paths;
+  if(!config) throw Error('MISSING_HOOK:C5.paths');
+  const {base,perFact,factCap,flagBonus,cards}=config;
+  if(![base,perFact,factCap,flagBonus].every(n=>Number.isSafeInteger(n)&&n>=0&&!Object.is(n,-0)&&n<=100)||
+    !base||!factCap||factCap>12||!Array.isArray(cards)||cards.length!==Object.keys(ranks).length) throw Error('INVALID_PATHS');
+  const names=new Set([fusionId,fusionFlag]),seen=new Set<Path>();
+  for(const card of cards) {
+    if(!card||!Object.hasOwn(ranks,card.path)||seen.has(card.path)||typeof card.title!=='string'||!card.title.trim())
+      throw Error('INVALID_PATHS');
+    seen.add(card.path);
+    for(const name of [card.id,card.flag]) {
+      if(typeof name!=='string'||!name.trim()||name.startsWith('origin.')||names.has(name)) throw Error('INVALID_PATHS');
+      names.add(name);
+    }
+  }
+  return config;
+}
 const origins = specs.origin.fields.originId;
 const byId = (a:{id:string},b:{id:string})=>compare(a.id,b.id);
 const add = (xs:string[],x:string)=>{ if(!xs.includes(x)) xs.push(x); };
@@ -71,8 +84,8 @@ export type LifeState = {
 };
 function initial(seat:Seat):Life {
   const independent = seat.factionId===neutral && !seat.role;
-  return {id:seat.characterId!,originId:null,flags:[],relicIds:[],titles:[],ranks:{martial:0,civil:0,virtue:0,trade:0,risk:0},
-    titleBonusPermille:0,deckIndex:0,preset:['c'],offers:[],clues:[],facts:[],interests:[],fame:0,familyFame:0,politicalMerit:0,
+  return {id:seat.characterId!,originId:null,flags:[],relicIds:[],titles:[],ranks:{...ranks},
+    titleBonusPermille:0,deckIndex:0,preset:[],offers:[],clues:[],facts:[],interests:[],fame:0,familyFame:0,politicalMerit:0,
     defenses:[],suspended:false,deathEventId:null,bequest:null,goalId:independent?'independent':'defend',achieved:null,
     independent,fortId:null,foundedId:null,cityId:seat.cityId??null,gold:independent?60:0,food:independent?30:0,army:null,entryId:null};
 }
@@ -85,13 +98,15 @@ function init(world:Frame):LifeState {
 const person = (s:LifeState,id:string|undefined)=>s.lives.find(l=>l.id===id);
 const alive = (l:Life)=>!l.deathEventId&&!l.suspended;
 const seatOf = (world:Frame,id:string)=>world.seats.find(x=>x.characterId===id);
-function openLife(l:Life,originId:string,events:Notice[]) {
+function openLife(l:Life,originId:string,{cards}:Paths,events:Notice[]) {
   if(l.originId) return;
+  // Preserve the initial virtue preference without assuming its provider's card ID.
+  if(!l.preset.length) l.preset=[cards.find(c=>c.path==='virtue')!.id];
   l.originId=originId;
   // Closed content table: no arbitrary effects, stats, offices, resources or budget grants.
   l.flags.push(`origin.${originId}`);
   l.relicIds.push(`token.${l.id}`);
-  emit(events,'relationship','lifeOpened',{characterId:l.id,originId,flags:[...l.flags],paths:[...paths],relicIds:[...l.relicIds]});
+  emit(events,'relationship','lifeOpened',{characterId:l.id,originId,flags:[...l.flags],paths:cards.map(c=>c.path),relicIds:[...l.relicIds]});
 }
 
 // LIFE-002/009. The sampler accepts only positive, already eligible entries. A full
@@ -112,26 +127,27 @@ export function sampleCards<T extends {id:string;weight:number}>(entries:readonl
   }
   return result;
 }
-function eligible(l:Life,seasonId:number):Preview[] {
+function eligible(l:Life,seasonId:number,{cards:deck,base,perFact,factCap,flagBonus}:Paths):Preview[] {
   const cards:Preview[]=[];
   for(const card of deck) {
     if(l.ranks[card.path]>=4) continue;
     const matched=new Set(l.facts.filter(f=>f.seasonId===seasonId&&f.path===card.path).map(f=>f.sourceEventId)).size;
-    const weight=10+5*Math.min(3,matched)+(l.flags.includes(card.flag)?4:0);
+    const weight=base+perFact*Math.min(factCap,matched)+(l.flags.includes(card.flag)?flagBonus:0);
+    if(!Number.isSafeInteger(weight)) throw Error('INVALID_PATHS');
     cards.push({id:card.id,path:card.path,weight,requires:[],options:['advance'],defaultId:'advance'});
   }
-  if(l.ranks.martial>=2&&l.ranks.virtue>=2&&!l.flags.includes('jointRule')) {
-    cards.push({id:'ab',path:'fusion',weight:10,requires:['martial.2','virtue.2'],options:['unite'],defaultId:'unite'});
+  if(l.ranks.martial>=2&&l.ranks.virtue>=2&&!l.flags.includes(fusionFlag)) {
+    cards.push({id:fusionId,path:'fusion',weight:base,requires:['martial.2','virtue.2'],options:['unite'],defaultId:'unite'});
   }
   return cards;
 }
-function offerPaths(l:Life,seatId:string,ctx:Context,events:Notice[]):Offer|null {
+function offerPaths(l:Life,seatId:string,ctx:Context,events:Notice[],rules:Paths):Offer|null {
   const seasonId=season(ctx.weekIndex);
   const old=l.offers.find(x=>x.seasonId===seasonId);
   if(old) return old.seatId===seatId?old:null;
   if(!alive(l)||!l.originId||ctx.weekIndex%12!==11) return null;
   const offerId=`path.${seasonId}.${l.id}`,rolls:number[]=[];
-  const cards=sampleCards(eligible(l,seasonId),ctx.world.randomProfile,(index,total)=>{
+  const cards=sampleCards(eligible(l,seasonId,rules),ctx.world.randomProfile,(index,total)=>{
     let value:number;
     if(ctx.draw) value=ctx.draw('life.paths',offerId,index,total);
     else {
@@ -169,11 +185,12 @@ export function defaultReply(offer:Pick<Offer,'cards'|'preset'|'deadline'>):Repl
 }
 function closePaths(s:LifeState,ctx:Context,events:Notice[]) {
   if(ctx.weekIndex%12!==11) return;
+  const rules=pathRules(ctx);
   const windows:{l:Life;offer:Offer}[]=[];
   for(const l of s.lives) {
     const seat=seatOf(ctx.world,l.id);
     if(!seat||!alive(l)) continue;
-    const offer=offerPaths(l,seat.id,ctx,events);
+    const offer=offerPaths(l,seat.id,ctx,events,rules);
     if(offer&&!offer.settled) windows.push({l,offer});
   }
   for(const {offer} of windows) {
@@ -194,15 +211,19 @@ function closePaths(s:LifeState,ctx:Context,events:Notice[]) {
     offer.settled=true;
     if(!offer.answer) continue;
     const {cardId,optionId}=offer.answer,{characterId,seatId,offerId}=offer;
-    const card=deck.find(c=>c.id===cardId);
+    const preview=offer.cards.find(c=>c.id===cardId);
+    if(!preview?.options.includes(optionId)) throw Error('INVALID_PATH_CHOICE');
     let pathRank:number|null=null;
-    if(card) {
+    if(preview.path!=='fusion') {
+      const card=rules.cards.find(c=>c.id===cardId&&c.path===preview.path);
+      if(!card) throw Error('INVALID_PATH_CHOICE');
       pathRank=++l.ranks[card.path];add(l.flags,card.flag);
       if(pathRank===4) add(l.titles,card.title);
       l.titleBonusPermille=Math.min(150,l.titles.length*50);
       emit(events,'relationship','pathAdvanced',{characterId,pathId:card.path,rank:pathRank,titleId:pathRank===4?card.title:null,flags:[...l.flags]});
-    } else if(cardId==='ab') {
-      add(l.flags,'jointRule');add(l.clues,'publicRelief');
+    } else {
+      if(cardId!==fusionId) throw Error('INVALID_PATH_CHOICE');
+      add(l.flags,fusionFlag);add(l.clues,'publicRelief');
       emit(events,'information','reliefClue',{seatId,characterId,cityId:l.cityId,clueId:'publicRelief'});
     }
     emit(events,'relationship','pathChosen',{characterId,offerId,seatId,seasonIndex:offer.seasonId,cardId,optionId,flags:[...l.flags],pathRank});
@@ -238,7 +259,7 @@ function settleDeaths(s:LifeState,ctx:Context,events:Notice[]) {
       if(gift.relicId&&l.relicIds.includes(gift.relicId)) {
         l.relicIds.splice(l.relicIds.indexOf(gift.relicId),1);add(heir.relicIds,gift.relicId);relicIds.push(gift.relicId);
       }
-      if(gift.flagId&&l.flags.includes(gift.flagId)&&deck.some(c=>c.flag===gift.flagId)) {
+      if(gift.flagId&&l.flags.includes(gift.flagId)&&pathRules(ctx).cards.some(c=>c.flag===gift.flagId)) {
         add(heir.flags,gift.flagId);inheritedFlags.push(gift.flagId);
       }
     }
@@ -340,7 +361,7 @@ function facts(s:LifeState,ctx:Context) {
         else if((d.delta as number)<0) l.defenses=l.defenses.filter(x=>x!==d.sourceEventId);
       }
     }
-    if(kind==='seasonFactConfirmed'&&ledger==='relationship'&&d.seasonId===season(ctx.weekIndex)&&paths.includes(d.pathId as Path)) {
+    if(kind==='seasonFactConfirmed'&&ledger==='relationship'&&d.seasonId===season(ctx.weekIndex)&&typeof d.pathId==='string'&&Object.hasOwn(ranks,d.pathId)) {
       record(l,d.pathId as Path,d.sourceEventId);
     }
   }
@@ -537,7 +558,7 @@ function issue(s:LifeState,ctx:Context,i:Action,out:Result<LifeState>):string|un
       const id=String(a.originId);
       if(!origins.includes(id)) return 'lifeEffectForbidden';
       if(l.originId&&l.originId!==id) return 'originLocked';
-      openLife(l,id,out.events);return;
+      openLife(l,id,pathRules(ctx),out.events);return;
     }
     case 'interest': {
       const weights={honor:Number(a.honor),home:Number(a.home),gain:Number(a.gain)},requestId=String(a.requestId),monthId=month(weekIndex);
@@ -550,7 +571,7 @@ function issue(s:LifeState,ctx:Context,i:Action,out:Result<LifeState>):string|un
     case 'bequeath': {
       const heir=person(s,String(a.heirId));
       if(!heir||heir===l||!alive(heir)||!seatOf(world,heir.id)||a.relicId&&!l.relicIds.includes(String(a.relicId))||
-        a.flagId&&(!l.flags.includes(String(a.flagId))||!deck.some(c=>c.flag===a.flagId))) return 'unavailable';
+        a.flagId&&(!l.flags.includes(String(a.flagId))||!pathRules(ctx).cards.some(c=>c.flag===a.flagId))) return 'unavailable';
       l.bequest={heirId:heir.id,relicId:a.relicId?String(a.relicId):null,flagId:a.flagId?String(a.flagId):null};return;
     }
     case 'trialDeath':
@@ -560,7 +581,7 @@ function issue(s:LifeState,ctx:Context,i:Action,out:Result<LifeState>):string|un
     case 'preset':l.preset=[a.first,a.second,a.third].filter((v):v is string=>typeof v==='string');return;
     case 'choose': {
       if(i.batchId||weekIndex%12!==11) return 'invalidChoice';
-      const offer=offerPaths(l,actor.id,ctx,out.events);
+      const offer=offerPaths(l,actor.id,ctx,out.events,pathRules(ctx));
       if(!offer||a.offerId!==undefined&&a.offerId!==offer.offerId) return 'invalidChoice';
       const card=offer.cards.find(c=>c.id===a.cardId);
       const earlier=ctx.orders.some(j=>j.kind==='choose'&&j.seatId===actor.id&&j.weekIndex===weekIndex&&priority(j,i)<0&&
@@ -583,16 +604,18 @@ function apply(previous:LifeState,ctx:Context,i:Action|null):Result<LifeState> {
     return out;
   }
   switch(ctx.phase) {
-    case 'M0':
+    case 'M0': {
+      const rules=pathRules(ctx);
       for(const l of s.lives) {
         const seat=seatOf(ctx.world,l.id);
         if(!seat||l.deathEventId) continue;
-        openLife(l,seat.role==='minister'||seat.role==='governor'?'scribe':'watch',events);
+        openLife(l,seat.role==='minister'||seat.role==='governor'?'scribe':'watch',rules,events);
         if(l.independent&&seat.factionId===neutral) {
           seat.factionId=freeId(l);seat.weeklyActionLimit=Math.max(2,Math.min(4,seat.weeklyActionLimit));
         }
       }
       break;
+    }
     case 'W0':changeSeats(s,ctx,events);break;
     case 'W1':arrive(s,ctx,events);break;
     case 'W2':supply(s,ctx,out);break;

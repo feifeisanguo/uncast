@@ -1,0 +1,40 @@
+{
+  "paths": {
+    "base": 10,
+    "perFact": 5,
+    "factCap": 3,
+    "flagBonus": 4,
+    "cards": [
+      {
+        "id": "a",
+        "path": "martial",
+        "flag": "heldWatch",
+        "title": "百战将"
+      },
+      {
+        "id": "b",
+        "path": "civil",
+        "flag": "checkedBooks",
+        "title": "经纶手"
+      },
+      {
+        "id": "c",
+        "path": "virtue",
+        "flag": "sharedMeal",
+        "title": "仁者"
+      },
+      {
+        "id": "d",
+        "path": "trade",
+        "flag": "openedMarket",
+        "title": "货殖家"
+      },
+      {
+        "id": "e",
+        "path": "risk",
+        "flag": "crossedAtNight",
+        "title": "奇谋士"
+      }
+    ]
+  }
+}

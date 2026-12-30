@@ -1,0 +1,29 @@
+{
+  "id": "siege-methods",
+  "version": "1.0.0",
+  "protocolVersion": 1,
+  "description": "开放八种攻城法和二至四周地道工期。",
+  "modules": {
+    "content": {
+      "entry": "gameplay.json"
+    },
+    "rules": {
+      "entry": "rules.json",
+      "runtime": "declarative"
+    }
+  },
+  "provides": {
+    "gameplay.siege": "1.0.0"
+  },
+  "state": {
+    "tier": "L0"
+  },
+  "capabilities": {
+    "read": [
+      "siegePlan"
+    ],
+    "propose": [
+      "siegeOptions"
+    ]
+  }
+}

@@ -13,6 +13,7 @@ import {openWorkOrders} from '../domain/authority.ts';
 import {signature} from '../../protocol/actions.ts';
 import {train,deliverPrisoners} from '../rules/service.ts';
 import {observations} from '../plugin-host/rolls.ts';
+import {requireGameplay} from '../plugin-host/gameplay.ts';
 import {initialPluginState,updatePluginState} from '../plugin-host/counters.ts';
 import {initControls,settleControls} from '../rules/conquest.ts';
 import {initCourt,atPeace,courtStep,courtView,canInvestigate,applyTreatyDebits} from '../rules/court.ts';
@@ -39,7 +40,7 @@ import {domainInputs} from './queries.ts';
 import {domainFrame} from './slices.ts';
 import {servingLoyalty} from '../rules/intel.ts';
 
-export const version='d4.8';
+export const version='d4.9';
 const week:Phase[]=['W0','W1','W2','W3','W4','W5','W6'];
 export const schedule:readonly Phase[]=Object.freeze(['M0','M1','M2','M3','M4',...week,...week,...week,...week,'C1','C2','C3','C4','C5','C6'] as Phase[]);
 export interface Session {
@@ -80,8 +81,7 @@ function normalize(raw:unknown):Script {
 }
 export function createWorld(raw:unknown,rules:CompiledRuleset,digest:Digest):Session {
   const script=normalize(raw),g=script.genesis;
-  if(g.initiative!==undefined&&!rules.gameplay?.initiative)throw Error('MISSING_HOOK:W4.initiative');
-  if(script.domains?.includes('tactics')&&!rules.gameplay?.tactics)throw Error('MISSING_HOOK:W0.tactics');
+  requireGameplay(script,rules.gameplay);
   validateAdmission(g);
   verifyRosters(g.units,script.rosters??[]);
   for(const key of ['M4.production','W2.ration','W5.attrition','C3.governance'] as const)plugin(rules,key);
@@ -295,7 +295,7 @@ function extensions(c:Candidate,phase:Phase,weekIndex:number,digest:Digest,only:
   const s=c.state;
   if(!Object.keys(s.domains).length)return;
   const locks=[...inCombat(s),...c.attacks.flatMap(fieldMembers),...c.rests.map(r=>r.unitId)];
-  const signals=runModules(s,{phase,weekIndex,digest,orders,events:c.events,states:{court:s.court,coefficients:c.coefficients,pendingAccess:s.pendingAccess,encounters:s.encounters,attacks:c.attacks,rests:c.rests,catalog:c.gameplay?.tactics,rosters:s.rosters,
+  const signals=runModules(s,{phase,weekIndex,digest,orders,events:c.events,states:{gameplay:c.gameplay,court:s.court,coefficients:c.coefficients,pendingAccess:s.pendingAccess,encounters:s.encounters,attacks:c.attacks,rests:c.rests,catalog:c.gameplay?.tactics,rosters:s.rosters,
     shipments:s.shipments},lockedIds:[...new Set(locks)],besiegedIds:c.lanes.filter(l=>l.siege).map(l=>l.cityId),
     hungryIds:c.lanes.flatMap(l=>l.ration?.shares.filter(r=>r.hungry).map(r=>r.id)??[])},c.expected,only,filter);
   for(const event of signals){
@@ -379,12 +379,12 @@ function runPhase(c:Candidate,phase:Phase,script:Script,rules:CompiledRuleset,di
       break;
     }
     case 'M4': {
-      const reservations=reserveMusters({...s,cities:s.cities.map(city=>({...city,gold:liquid(s,city.id)}))},s.rosters,c.orders,s.letters,[...inCombat(s),...warCommitments(s.domains.war)]);
+      const reservations=reserveMusters({...s,cities:s.cities.map(city=>({...city,gold:liquid(s,city.id)}))},s.rosters,c.orders,s.letters,[...inCombat(s),...warCommitments(s.domains.war)],c.gameplay?.policy);
       c.locks=reservations.locks;
       for(const item of reservations.rejected)emit(c,phase,'authority','rejected',item);
       for(const lock of c.locks)emit(c,phase,'material','musterReserved',{...lock,persons:lock.amount,lockedGold:lock.gold??lock.amount,lockedOrders:1});
       const owner=plugin(rules,'M4.production');
-      s.plans=s.cities.map(a=>plannedProduction(a,s.domains.economy,k.yieldRate!));
+      s.plans=s.cities.map(a=>plannedProduction(a,s.domains.economy,k.yieldRate!,c.gameplay?.policy));
       emit(c,phase,'material','planned',s.plans,owner);break;
     }
     case 'W0': {
@@ -408,7 +408,7 @@ function runPhase(c:Candidate,phase:Phase,script:Script,rules:CompiledRuleset,di
       if(s.domains.politics){
         s.seats=s.seats.map(a=>({...a}));s.domains={...s.domains,politics:structuredClone(s.domains.politics)};
         const events=openPoliticalWeek(s.domains.politics as PoliticsState,{world:domainFrame(s,'politics'),actor:null,phase,weekIndex:w,lockedIds:inCombat(s),
-          besiegedIds:facts.flatMap(f=>f.kind==='siege'&&f.encirclement>=60?[f.cityId]:[]),hungryIds:[],events:[],states:domainInputs('politics',s.domains,{},[]),orders:[]});
+          besiegedIds:facts.flatMap(f=>f.kind==='siege'&&f.encirclement>=60?[f.cityId]:[]),hungryIds:[],events:[],states:domainInputs('politics',s.domains,{gameplay:c.gameplay},[]),orders:[]});
         for(const e of events)emit(c,phase,e.ledger,e.kind,e.data,'politics');
       }
       s.remaining=s.seats.map(a=>({seatId:a.id,points:a.weeklyActionLimit}));
@@ -706,7 +706,7 @@ export function project(s:Session,seatId:string):SeatView & {court:unknown;domai
   const seat=s.state.seats.find(a=>a.id===seatId);if(!seat)throw Error('NOT_AUTHORIZED');
   const cities=visibleCities(s.state,seat).filter(city=>!s.state.pendingAccess.includes(city.id));
   const units=visibleUnits(s.state,seat).filter(u=>!s.state.pendingAccess.includes(u.cityId));
-  return {seatId,weekIndex:s.state.weekIndex,domains:views(s.state,seat),court:courtView(s.state.court,seat),cities,units,remaining:s.state.remaining.find(x=>x.seatId===seatId)?.points??0};
+  return {seatId,weekIndex:s.state.weekIndex,domains:views(s.state,seat,s.rules.gameplay),court:courtView(s.state.court,seat),cities,units,remaining:s.state.remaining.find(x=>x.seatId===seatId)?.points??0};
 }
 export function projectEvents(s:Session,seatId:string,after=0){
   const seat=s.state.seats.find(a=>a.id===seatId);if(!seat)throw Error('NOT_AUTHORIZED');

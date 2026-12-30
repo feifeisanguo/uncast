@@ -12,6 +12,7 @@ import {life} from '../engine/rules/life.ts';
 import {loadRuleset} from '../simulator/loader.ts';
 
 const digest=(text:string)=>createHash('sha256').update(text).digest('hex');
+const paths=(await loadRuleset('.','standard',digest)).gameplay!.paths!;
 const script=():Script=>JSON.parse(readFileSync('scenarios/court.json','utf8'));
 const act=(intentId:string,action:string,args:Params,sequence=0,seatId='commander'):Action=>
   ({intentId,action,args,sequence,seatId,kind:'act',domain:'intel',weekIndex:0});
@@ -19,7 +20,7 @@ const report=(pageId:string)=>act('file'+pageId,'report',{pageId,cityId:'A',vouc
 const inquire=(id:string)=>act(id,'inquire',{cityId:'A',caseId:'A',method:'covert'},1);
 function context(phase:Phase,weekIndex:number,profile:Frame['randomProfile']='full'):Context {
   const world:Frame={...script().genesis,randomProfile:profile,weekIndex,controls:[],letters:{},remaining:[],rosters:[]};
-  return {world,phase,weekIndex,orders:[],states:{},actor:null,events:[],lockedIds:[],hungryIds:[],besiegedIds:[]};
+  return {world,phase,weekIndex,orders:[],states:{paths},actor:null,events:[],lockedIds:[],hungryIds:[],besiegedIds:[]};
 }
 
 test('RNG-001: fixed, serializable point versions and independent object, week and index streams',()=>{

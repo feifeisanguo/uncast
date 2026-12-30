@@ -1,8 +1,10 @@
 // Protocol v1. Metadata never grants authority. No runtime imports in this contract.
 export type Digest = (canonicalText: string) => string;
 export type Tier = 'L0' | 'L1' | 'L2' | 'L3';
-export type Hook = 'M4.production' | 'W2.ration' | 'W0.tactics' | 'W4.initiative' | 'W4.battle' | 'W5.attrition' | 'W5.care' | 'C3.governance';
-export type Op = 'production' | 'ration' | 'bindTactics' | 'scoreInitiative' | 'battle' | 'attrition' | 'care' | 'governance';
+export type Hook = 'M4.production' | 'W2.ration' | 'W0.tactics' | 'W4.initiative' | 'W4.battle' | 'W5.attrition' | 'W5.care' | 'C3.governance'
+  | 'M4.policy' | 'C5.paths' | 'M0.regimes' | 'W0.siege';
+export type Op = 'production' | 'ration' | 'bindTactics' | 'scoreInitiative' | 'battle' | 'attrition' | 'care' | 'governance'
+  | 'adjustPolicy' | 'weightPaths' | 'filterRegimes' | 'filterSiege';
 export interface PluginManifest {
   id: string; version: string; protocolVersion: 1;
   /** Non-blank single-line text, at most 1000 Unicode code points; describes what the plugin adds, never grants trust. */
@@ -27,8 +29,21 @@ export interface RegisteredRoll extends RollPointDecl { ownerVersion:string; }
 export interface CounterDecl { field:string; event:string; phase:'W6'|'C6'; }
 export interface PluginPack {manifest:PluginManifest; files:Record<string,unknown>}
 export interface Preset {id:string; plugins:string[];bindings:Record<string,string>}
-export interface CoreBoundary {boundary:'CLOCK-001';implementation:'kernel.d4.8';unload:'never'}
+export interface CoreBoundary {boundary:'CLOCK-001';implementation:'kernel.d4.9';unload:'never'}
 export interface GameplayRules {
+  readonly policy?: Readonly<Record<'develop'|'attack'|'defend'|'transport'|'manual',
+    Readonly<Record<'agriculture'|'commerce'|'recruit'|'cityDefense',number>>>>;
+  readonly paths?: {
+    readonly base:number;readonly perFact:number;readonly factCap:number;readonly flagBonus:number;
+    readonly cards:readonly {
+      readonly id:string;readonly path:'martial'|'civil'|'virtue'|'trade'|'risk';readonly flag:string;readonly title:string;
+    }[];
+  };
+  readonly regimes?: {readonly enabled:readonly ('monarchy'|'council'|'military')[]};
+  readonly siege?: {
+    readonly methods:readonly ('assault'|'flood'|'fire'|'tunnel'|'blockade'|'persuade'|'insider'|'feint')[];
+    readonly tunnelWeeks:readonly number[];
+  };
   readonly initiative?: {readonly recon:number;readonly terrainPrep:number;readonly commandPrep:number};
   readonly tactics?: {
     readonly command:number;

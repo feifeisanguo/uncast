@@ -1,0 +1,23 @@
+{
+  "id": "reform",
+  "plugins": [
+    "administration",
+    "harvest",
+    "quartermaster",
+    "field-care",
+    "siege",
+    "skirmish",
+    "initiative",
+    "tactics",
+    "reform"
+  ],
+  "bindings": {
+    "military.ration": "quartermaster",
+    "gameplay.initiative": "initiative",
+    "gameplay.tactics": "tactics",
+    "gameplay.policy": "reform",
+    "gameplay.paths": "reform",
+    "gameplay.regimes": "reform",
+    "gameplay.siege": "reform"
+  }
+}

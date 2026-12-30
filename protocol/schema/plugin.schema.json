@@ -57,27 +57,27 @@
     "capabilities": {
       "type": "object", "additionalProperties": false, "required": ["read", "propose"],
       "properties": {
-        "read": {"type": "array", "uniqueItems": true, "items": {"enum": ["city", "unit", "events", "calendar", "preparation", "troopType"]}},
-        "propose": {"type": "array", "uniqueItems": true, "items": {"enum": ["produce", "feed", "battle", "attrition", "care", "alienation", "count", "observeWeather", "initiativeScore", "tacticalProfile"]}}
+        "read": {"type": "array", "uniqueItems": true, "items": {"enum": ["city", "unit", "events", "calendar", "preparation", "troopType", "policyKind", "pathFacts", "regimeKind", "siegePlan"]}},
+        "propose": {"type": "array", "uniqueItems": true, "items": {"enum": ["produce", "feed", "battle", "attrition", "care", "alienation", "count", "observeWeather", "initiativeScore", "tacticalProfile", "policyModifiers", "pathWeights", "regimeOptions", "siegeOptions"]}}
       }
     }
   },
   "allOf": [
     {
-      "if": {"required": ["provides"], "properties": {"provides": {"anyOf": [
-        {"required": ["gameplay.initiative"]}, {"required": ["gameplay.tactics"]}
-      ]}}},
+      "if": {"required": ["provides"], "properties": {"provides": {"not": {"propertyNames": {"not": {"pattern": "^gameplay\\."}}}}}},
       "then": {
         "required": ["state", "capabilities"],
         "properties": {
           "modules": {"required": ["content", "rules"], "maxProperties": 2},
           "state": {"properties": {"tier": {"const": "L0"}}},
           "provides": {"additionalProperties": false, "properties": {
-            "gameplay.initiative": {"const": "1.0.0"}, "gameplay.tactics": {"const": "1.0.0"}
+            "gameplay.initiative": {"const": "1.0.0"}, "gameplay.tactics": {"const": "1.0.0"},
+            "gameplay.policy": {"const": "1.0.0"}, "gameplay.paths": {"const": "1.0.0"},
+            "gameplay.regimes": {"const": "1.0.0"}, "gameplay.siege": {"const": "1.0.0"}
           }},
           "capabilities": {"properties": {
-            "read": {"items": {"enum": ["preparation", "troopType"]}},
-            "propose": {"items": {"enum": ["initiativeScore", "tacticalProfile"]}}
+            "read": {"items": {"enum": ["preparation", "troopType", "policyKind", "pathFacts", "regimeKind", "siegePlan"]}},
+            "propose": {"items": {"enum": ["initiativeScore", "tacticalProfile", "policyModifiers", "pathWeights", "regimeOptions", "siegeOptions"]}}
           }}
         }
       }
@@ -101,13 +101,49 @@
       }}}}
     },
     {
+      "if": {"required": ["provides"], "properties": {"provides": {"required": ["gameplay.policy"]}}},
+      "then": {"properties": {"capabilities": {"properties": {
+        "read": {"contains": {"const": "policyKind"}}, "propose": {"contains": {"const": "policyModifiers"}}
+      }}}},
+      "else": {"properties": {"capabilities": {"properties": {
+        "read": {"items": {"not": {"const": "policyKind"}}}, "propose": {"items": {"not": {"const": "policyModifiers"}}}
+      }}}}
+    },
+    {
+      "if": {"required": ["provides"], "properties": {"provides": {"required": ["gameplay.paths"]}}},
+      "then": {"properties": {"capabilities": {"properties": {
+        "read": {"contains": {"const": "pathFacts"}}, "propose": {"contains": {"const": "pathWeights"}}
+      }}}},
+      "else": {"properties": {"capabilities": {"properties": {
+        "read": {"items": {"not": {"const": "pathFacts"}}}, "propose": {"items": {"not": {"const": "pathWeights"}}}
+      }}}}
+    },
+    {
+      "if": {"required": ["provides"], "properties": {"provides": {"required": ["gameplay.regimes"]}}},
+      "then": {"properties": {"capabilities": {"properties": {
+        "read": {"contains": {"const": "regimeKind"}}, "propose": {"contains": {"const": "regimeOptions"}}
+      }}}},
+      "else": {"properties": {"capabilities": {"properties": {
+        "read": {"items": {"not": {"const": "regimeKind"}}}, "propose": {"items": {"not": {"const": "regimeOptions"}}}
+      }}}}
+    },
+    {
+      "if": {"required": ["provides"], "properties": {"provides": {"required": ["gameplay.siege"]}}},
+      "then": {"properties": {"capabilities": {"properties": {
+        "read": {"contains": {"const": "siegePlan"}}, "propose": {"contains": {"const": "siegeOptions"}}
+      }}}},
+      "else": {"properties": {"capabilities": {"properties": {
+        "read": {"items": {"not": {"const": "siegePlan"}}}, "propose": {"items": {"not": {"const": "siegeOptions"}}}
+      }}}}
+    },
+    {
       "if": {"anyOf": [
         {"properties":{"id":{"const":"era-anchor"}}},
         {"properties":{"modules":{"required":["boundary"]}}}
       ]},
       "then": {"const": {
-        "id":"era-anchor", "version":"1.3.0", "protocolVersion":1,
-        "description":"登记 d4.8 固定结算时序，不可卸载，不提供执行器。",
+        "id":"era-anchor", "version":"1.4.0", "protocolVersion":1,
+        "description":"登记 d4.9 固定结算时序，不可卸载，不提供执行器。",
         "modules":{"boundary":{"entry":"clock.json"}}, "state":{"tier":"L3"}
       }},
       "else": {"properties":{"state":{"properties":{"tier":{"not":{"const":"L3"}}}}}}
@@ -155,7 +191,7 @@
       "then": {
         "required": ["capabilities"],
         "properties": {"capabilities": {"properties": {
-          "read": {"contains": {"enum": ["city", "unit", "preparation", "troopType"]}}, "propose": {"contains": {"not": {"enum": ["count", "observeWeather"]}}}
+          "read": {"contains": {"enum": ["city", "unit", "preparation", "troopType", "policyKind", "pathFacts", "regimeKind", "siegePlan"]}}, "propose": {"contains": {"not": {"enum": ["count", "observeWeather"]}}}
         }}}
       },
       "else": {"properties": {"capabilities": {"properties": {
@@ -164,7 +200,7 @@
     }
   ],
   "$defs": {
-    "boundary": {"const":{"boundary":"CLOCK-001","implementation":"kernel.d4.8","unload":"never"}},
+    "boundary": {"const":{"boundary":"CLOCK-001","implementation":"kernel.d4.9","unload":"never"}},
     "id": {
       "type": "string", "maxLength": 64, "pattern": "^[A-Za-z][A-Za-z0-9_-]*(?:\\.[A-Za-z0-9_-]+)*$",
       "not": {"enum": ["constructor", "prototype"]}
@@ -226,6 +262,10 @@
     "rules": {
       "type": "array", "minItems": 1, "uniqueItems": true,
       "items": {"enum": [
+        {"hook": "M4.policy", "op": "adjustPolicy"},
+        {"hook": "C5.paths", "op": "weightPaths"},
+        {"hook": "M0.regimes", "op": "filterRegimes"},
+        {"hook": "W0.siege", "op": "filterSiege"},
         {"hook": "M4.production", "op": "production"},
         {"hook": "W2.ration", "op": "ration"},
         {"hook": "W0.tactics", "op": "bindTactics"},
@@ -261,10 +301,74 @@
         }
       }
     },
+    "modifier": {"type": "integer", "minimum": -500, "maximum": 500},
+    "policyRow": {
+      "type": "object", "additionalProperties": false, "required": ["agriculture", "commerce", "recruit", "cityDefense"],
+      "properties": {
+        "agriculture": {"$ref": "#/$defs/modifier"}, "commerce": {"$ref": "#/$defs/modifier"},
+        "recruit": {"$ref": "#/$defs/modifier"}, "cityDefense": {"$ref": "#/$defs/modifier"}
+      }
+    },
+    "policy": {
+      "type": "object", "additionalProperties": false, "required": ["develop", "attack", "defend", "transport", "manual"],
+      "properties": {
+        "develop": {"$ref": "#/$defs/policyRow"}, "attack": {"$ref": "#/$defs/policyRow"},
+        "defend": {"$ref": "#/$defs/policyRow"}, "transport": {"$ref": "#/$defs/policyRow"},
+        "manual": {"const": {"agriculture": 0, "commerce": 0, "recruit": 0, "cityDefense": 0}}
+      }
+    },
+    "pathId": {
+      "$ref": "#/$defs/id", "not": {"anyOf": [{"enum": ["ab", "jointRule"]}, {"pattern": "^origin\\."}]}
+    },
+    "paths": {
+      "type": "object", "additionalProperties": false, "required": ["base", "perFact", "factCap", "flagBonus", "cards"],
+      "properties": {
+        "base": {"type": "integer", "minimum": 1, "maximum": 100},
+        "perFact": {"type": "integer", "minimum": 0, "maximum": 100},
+        "factCap": {"type": "integer", "minimum": 1, "maximum": 12},
+        "flagBonus": {"type": "integer", "minimum": 0, "maximum": 100},
+        "cards": {
+          "$comment": "The host enforces uniqueness across card IDs and flags and sorts cards by ID.",
+          "type": "array", "minItems": 5, "maxItems": 5, "uniqueItems": true,
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["id", "path", "flag", "title"],
+            "properties": {
+              "id": {"$ref": "#/$defs/pathId"}, "flag": {"$ref": "#/$defs/pathId"},
+              "path": {"enum": ["martial", "civil", "virtue", "trade", "risk"]},
+              "title": {"type": "string", "minLength": 1, "maxLength": 64, "not": {"pattern": "^\\s|\\s$|[\\u0000-\\u001f\\u007f\\u2028\\u2029\\uD800-\\uDFFF]"}}
+            }
+          },
+          "allOf": [
+            {"contains": {"properties": {"path": {"const": "martial"}}}},
+            {"contains": {"properties": {"path": {"const": "civil"}}}},
+            {"contains": {"properties": {"path": {"const": "virtue"}}}},
+            {"contains": {"properties": {"path": {"const": "trade"}}}},
+            {"contains": {"properties": {"path": {"const": "risk"}}}}
+          ]
+        }
+      }
+    },
+    "regimes": {
+      "type": "object", "additionalProperties": false, "required": ["enabled"],
+      "properties": {
+        "enabled": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"enum": ["council", "military", "monarchy"]}}
+      }
+    },
+    "siege": {
+      "type": "object", "additionalProperties": false, "required": ["methods", "tunnelWeeks"],
+      "properties": {
+        "methods": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {
+          "enum": ["assault", "blockade", "feint", "fire", "flood", "insider", "persuade", "tunnel"]
+        }},
+        "tunnelWeeks": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"enum": [2, 3, 4]}}
+      }
+    },
     "content": {
       "oneOf": [
         {"$ref": "#/$defs/coefficients"},
         {"type": "object", "additionalProperties": false, "minProperties": 1, "properties": {
+          "policy": {"$ref": "#/$defs/policy"}, "paths": {"$ref": "#/$defs/paths"},
+          "regimes": {"$ref": "#/$defs/regimes"}, "siege": {"$ref": "#/$defs/siege"},
           "initiative": {"$ref": "#/$defs/initiative"}, "tactics": {"$ref": "#/$defs/tactics"}
         }}
       ]

@@ -1,0 +1,18 @@
+[
+  {
+    "hook": "M4.policy",
+    "op": "adjustPolicy"
+  },
+  {
+    "hook": "C5.paths",
+    "op": "weightPaths"
+  },
+  {
+    "hook": "M0.regimes",
+    "op": "filterRegimes"
+  },
+  {
+    "hook": "W0.siege",
+    "op": "filterSiege"
+  }
+]

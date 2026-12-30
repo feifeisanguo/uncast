@@ -1,0 +1,34 @@
+{
+  "policy": {
+    "develop": {
+      "agriculture": 200,
+      "commerce": 200,
+      "recruit": -100,
+      "cityDefense": 0
+    },
+    "attack": {
+      "agriculture": 0,
+      "commerce": -100,
+      "recruit": 300,
+      "cityDefense": -100
+    },
+    "defend": {
+      "agriculture": 0,
+      "commerce": 0,
+      "recruit": 100,
+      "cityDefense": 300
+    },
+    "transport": {
+      "agriculture": -100,
+      "commerce": 100,
+      "recruit": 0,
+      "cityDefense": 0
+    },
+    "manual": {
+      "agriculture": 0,
+      "commerce": 0,
+      "recruit": 0,
+      "cityDefense": 0
+    }
+  }
+}

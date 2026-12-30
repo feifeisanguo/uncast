@@ -1,3 +1,4 @@
+import type {GameplayRules} from './plugin.ts';
 import type {Genesis,Intent,Phase,Roster,Seat,TroopType} from './model.ts';
 
 // Declarative signatures shared by input validation, generated JSON Schema and adapters.
@@ -18,6 +19,11 @@ export type Technique=Readonly<{id:string;troopType:TroopType;slot:1|2|3;command
 export type TacticalProfile=Readonly<{unitId:string;command:number;leadership?:number;home?:boolean;formation?:boolean;
   aptitude:Readonly<Partial<Record<TroopType,'S'|'A'|'B'|'C'>>>;techniques:readonly Technique[]}>;
 export type DomainInputs=Readonly<{
+  // Only the selected slot is visible to each receiver; never pass CompiledRuleset.
+  policy?:NonNullable<GameplayRules['policy']>;
+  paths?:NonNullable<GameplayRules['paths']>;
+  regimes?:NonNullable<GameplayRules['regimes']>;
+  siege?:NonNullable<GameplayRules['siege']>;
   // economy
   tradeRight?:(a:string,b:string,week:number,openRoadIds:readonly string[],allowAlliance:boolean)=>string|undefined;
   accessPending?:(cityId:string)=>boolean;
@@ -57,6 +63,6 @@ export interface Domain<S> {
   id:string;specs:Signatures;phases:readonly Phase[];
   init:(world:Frame)=>S;
   apply:(state:S,ctx:Context,order:Action|null)=>Result<S>;
-  view:(state:S,seat:Seat,world:Frame)=>unknown;
+  view:(state:S,seat:Seat,world:Frame,inputs?:DomainInputs)=>unknown;
   totals?:(state:S)=>{food?:number;gold?:number;people?:number};
 }

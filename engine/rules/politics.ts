@@ -40,7 +40,7 @@ export function voteWeight(role:Office,merit:number,fame:number,relationPermille
   const d=500n*200n*1000n*1000n;
   return safe(Number((n+d/2n)/d));
 }
-type Regime='monarchy'|'council'|'military';
+type Regime=NonNullable<Context['states']['regimes']>['enabled'][number];
 export function decide(regime:Regime,yes:number,total:number,ruler:boolean,commander:boolean){
   if(!bounded(total,0,Number.MAX_SAFE_INTEGER)||!bounded(yes,0,total))throw Error('voteInputMissing');
   const required=regime==='military'?Number((2n*BigInt(total)+2n)/3n):regime==='council'?Math.floor(total/2)+1:0;
@@ -129,7 +129,12 @@ function configure(s:PoliticsState,c:Context,a:Seat,args:Params){
   if(c.weekIndex!==0||p.regime||p.seasonId!==-1)return 'trialLocked';
   const {regime,reserveGrant,adviserBonus=0,institutionBonus=0,governmentClarity=70,commanderId=null}=args;
   if(!bounded(reserveGrant as number,2,3)||!bounded(adviserBonus as number,0,1)||!bounded(institutionBonus as number,0,2)||
-    !bounded(governmentClarity as number,0,100)||!['monarchy','council','military'].includes(String(regime)))return 'invalidPoolInput';
+    !bounded(governmentClarity as number,0,100)||!specs.enableTrial.fields.regime.some(r=>r===regime))return 'invalidPoolInput';
+  if(!c.states.regimes)throw Error('MISSING_HOOK:M0.regimes');
+  const {enabled}=c.states.regimes;
+  if(!Array.isArray(enabled)||!enabled.length||new Set(enabled).size!==enabled.length||
+    enabled.some(r=>!specs.enableTrial.fields.regime.includes(r)))throw Error('INVALID_REGIMES');
+  if(!enabled.some(r=>r===regime))return 'regimeDisabled';
   if(commanderId!==null&&!c.world.seats.some(x=>x.id===commanderId&&x.factionId===a.factionId&&x.role==='general'))return 'outOfScope';
   Object.assign(p,{regime,reserveGrant,adviserBonus,institutionBonus,governmentClarity,commanderId});
 }

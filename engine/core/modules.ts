@@ -35,15 +35,16 @@ export function sumDomains(states:States):Net{
   }
   return result;
 }
-export function views(world:HostFrame,seat:Seat):States{
-  return Object.fromEntries(Object.entries(world.domains).map(([id,state])=>[id,modules[id]!.view(state,seat,domainFrame(world,id,'view'))]));
+export function views(world:HostFrame,seat:Seat,gameplay?:GameplayRules):States{
+  return Object.fromEntries(Object.entries(world.domains).map(([id,state])=>[id,modules[id]!.view(state,seat,domainFrame(world,id,'view'),
+    id==='economy'&&gameplay?.policy?{policy:gameplay.policy}:undefined)]));
 }
 export function ordering(world:HostFrame){
   const priorities=new Map(world.seats.map(a=>[a.id,world.domains.politics?rank(a):0]));
   return (a:Intent,b:Intent)=>(priorities.get(a.seatId)??999)-(priorities.get(b.seatId)??999)||compare(a.seatId,b.seatId)||a.sequence-b.sequence||compare(a.intentId,b.intentId);
 }
 export type Signal=Notice & {source:string};
-import type {Digest} from '../../protocol/plugin.ts';
+import type {Digest,GameplayRules} from '../../protocol/plugin.ts';
 import {drawFor,drawRegistry} from './draw.ts';
 export type Window={phase:Phase;weekIndex:number;digest:Digest;orders:readonly Intent[];events:readonly Notice[];states:States;
   besiegedIds:string[];hungryIds:string[];lockedIds:string[]};
@@ -54,7 +55,7 @@ export function runModules(s:HostFrame,w:Window,expected:Net,only:'orders'|'auto
   if(!enabled.length)return [];
   const out:Signal[]=[];
   function attempt(batch:Action[],automatic?:string){
-    const proposed:Signal[]=[];
+    const proposed:Signal[]=[],consumed=new Set<string>();
     const net={...expected};
     const work=batch.length?batch:[null];
     const seatId=batch[0]?.seatId;
@@ -110,7 +111,7 @@ export function runModules(s:HostFrame,w:Window,expected:Net,only:'orders'|'auto
           const sum=(holds??[]).filter(h=>h.cityId===city.id).reduce((n,h)=>n+h.amount,0);
           if(city.gold<reservedGold(states.economy,city.id)+sum)return fail('OVERDRAWN_RESERVATION');
         }
-        const reason=postLinkedReceipts(draft.world,states,order,result.events,writable);
+        const reason=postLinkedReceipts(draft.world,states,order,result.events,writable,consumed);
         if(reason)return fail(reason);
       }
       for(const key of resources){

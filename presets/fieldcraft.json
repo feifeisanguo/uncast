@@ -7,11 +7,19 @@
     "field-care",
     "siege",
     "skirmish",
-    "fieldcraft"
+    "fieldcraft",
+    "policy",
+    "paths",
+    "regimes",
+    "siege-methods"
   ],
   "bindings": {
     "military.ration": "quartermaster",
     "gameplay.initiative": "fieldcraft",
-    "gameplay.tactics": "fieldcraft"
+    "gameplay.tactics": "fieldcraft",
+    "gameplay.policy": "policy",
+    "gameplay.paths": "paths",
+    "gameplay.regimes": "regimes",
+    "gameplay.siege": "siege-methods"
   }
 }

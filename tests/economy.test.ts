@@ -1,5 +1,8 @@
 import { expect, test } from 'bun:test';
 import { domainInputs } from '../engine/core/queries.ts';
+import {loadRuleset} from '../simulator/loader.ts';
+import {digest} from '../simulator/cli.ts';
+const policyInput={policy:(await loadRuleset('.','standard',digest)).gameplay!.policy!};
 import type { Action, Context, Frame, Notice, Params } from '../protocol/domain.ts';
 import type { City, Phase } from '../protocol/model.ts';
 import { specs } from '../protocol/domains/economy.ts';
@@ -113,9 +116,9 @@ test('ECO-006: isolated wallets, authorized trade, partial pay, no supply via pr
   f.act('quote',{...personal,purpose:'anonymousSpy'},4,'g');
   f.act('pay',{chargeId:'p'},4,'g');
   expect(f.total()[0]).toBe(135);
-  expect(economy.view(f.s,f.world.seats[1]!,f.world)).toMatchObject({privateGold:10});
-  expect(economy.view(f.s,f.world.seats[0]!,f.world)).toMatchObject({privateGold:0});
-  expect(canonical(economy.view(f.s,f.world.seats[2]!,f.world))).not.toContain('anonymousSpy');
+  expect(economy.view(f.s,f.world.seats[1]!,f.world,policyInput)).toMatchObject({privateGold:10});
+  expect(economy.view(f.s,f.world.seats[0]!,f.world,policyInput)).toMatchObject({privateGold:0});
+  expect(canonical(economy.view(f.s,f.world.seats[2]!,f.world,policyInput))).not.toContain('anonymousSpy');
 });
 
 test('ECO-007: real bank counterparty, 20 + 20 simple interest, close once, repayments do not erase history',()=>{

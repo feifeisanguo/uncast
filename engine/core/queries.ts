@@ -42,10 +42,12 @@ function tacticalInputs(extras:Inputs):DomainInputs{
 }
 
 function grants(id:string,domains:Inputs,extras:Inputs,receipts:readonly Notice[]):DomainInputs{
+  const gameplay=extras.gameplay as GameplayRules|undefined;
   switch(id){
     case 'economy':{
       const treaties=domains.treaties,pending=extras.pendingAccess,lots=extras.shipments as readonly Lot[]|undefined;
       return {
+        ...(gameplay?.policy?{policy:gameplay.policy}:{}),
         tradeRight:(a,b,week,roads,alliance)=>tradeRight(treaties,a,b,week,roads,alliance),
         accessPending:cityId=>pending!==undefined&&(!Array.isArray(pending)||pending.includes(cityId)),
         ...(lots?{shipmentManifest:Object.freeze(lots.map(({seatId,ownerId,intentId,amount,fromCityId,toCityId})=>
@@ -64,6 +66,7 @@ function grants(id:string,domains:Inputs,extras:Inputs,receipts:readonly Notice[
       const war=domains.war,politics=domains.politics as PoliticsState|undefined,court=extras.court as CourtState|undefined;
       const rates=extras.coefficients as Record<string,number>|undefined;
       return {
+        ...(gameplay?.paths?{paths:gameplay.paths}:{}),
         ...(war||politics?{suspended:(seat,character)=>onCampaign(war,seat)||
           !!politics?.suspended.some(b=>b.seatId===seat&&b.characterId===character)}:{}),
         credibility:Object.freeze((court?.scores??[]).map(({factionId,credibility})=>Object.freeze({factionId,credibility}))),
@@ -74,6 +77,7 @@ function grants(id:string,domains:Inputs,extras:Inputs,receipts:readonly Notice[
       const treaties=domains.treaties,life=domains.life as LifeState|undefined;
       return {
         canPass:(a,b,week)=>canPass(treaties,a,b,week),
+        ...(gameplay?.regimes?{regimes:gameplay.regimes}:{}),
         voteModifiers:character=>{
           const l=life?.lives.find(l=>l.id===character);
           return l&&Object.freeze({fame:l.fame,titleBonusPermille:l.titleBonusPermille});
@@ -88,6 +92,7 @@ function grants(id:string,domains:Inputs,extras:Inputs,receipts:readonly Notice[
         combatIds.push(p.attackerUnitId,p.targetUnitId,...(p.formationIds??[]));
       return {
         canPass:(a,b,week)=>canPass(treaties,a,b,week),
+        ...(gameplay?.siege?{siege:gameplay.siege}:{}),
         attackBlocked:(a,b,week)=>blocksAttack(treaties,a,b,week)||!!court&&atPeace(court,a,b,week),
         combatIds:Object.freeze(combatIds)
       };

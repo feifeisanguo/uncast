@@ -1,0 +1,6 @@
+[
+  {
+    "hook": "M0.regimes",
+    "op": "filterRegimes"
+  }
+]

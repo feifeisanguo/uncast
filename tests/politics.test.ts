@@ -5,7 +5,10 @@ import {authorityOrder,budget,decide,openPoliticalWeek,politics,rank,voteWeight,
 import {initControls} from '../engine/rules/conquest.ts';
 import {canonical} from '../engine/core/canonical.ts';
 import {domainInputs} from '../engine/core/queries.ts';
+import {loadRuleset} from '../simulator/loader.ts';
+import {digest} from '../simulator/cli.ts';
 
+const rules=await loadRuleset('.','standard',digest);
 function fixture(domains:Record<string,unknown>={},receipts:Notice[]=[]){
   const cities=['A','B','C','D'].map(id=>({id,ownerId:id==='D'?'enemy':'F',capitalId:id==='D'?'D':'A',agriculture:50,commerce:50,
     grain:100,gold:100,cityMorale:80,citySecurity:80,alienation:0,shortage:false}));
@@ -20,7 +23,7 @@ function fixture(domains:Record<string,unknown>={},receipts:Notice[]=[]){
   function context(phase:Context['phase'],weekIndex:number,events:Notice[]=[]):Context {
     world.weekIndex=weekIndex;
     return {world,weekIndex,phase,events,actor:null,lockedIds:[],hungryIds:[],besiegedIds:[],
-      states:domainInputs('politics',domains,{},receipts),orders:[]};
+      states:domainInputs('politics',domains,{gameplay:rules.gameplay},receipts),orders:[]};
   }
   function tick(phase:Context['phase'],week:number,events:Notice[]=[]){return politics.apply(state,context(phase,week,events),null).events;}
   function order(action:string,args:Params,weekIndex=0,seatId='lord',intentId='i'+(++seq)){
@@ -108,6 +111,23 @@ test('ROLE-003/006/008/012: exact limits, rank before merit, half-up, abstention
   expect(decide('monarchy',6,11,false,true).passed).toBeFalse();
   expect(decide('council',6,11,false,true).passed).toBeTrue();
   expect(decide('military',6,11,false,true).shortfall).toBe(2);
+});
+test('ROLE-012: only explicit trials read the allowed regimes, not default approvals',()=>{
+  const {state,world,context,tick,order}=fixture();
+  const ctx=context('M0',0);ctx.actor=world.seats[0]!;
+  const enable:Action={domain:'politics',kind:'act',action:'enableTrial',args:trial,seatId:'lord',intentId:'enable',sequence:0,weekIndex:0};
+  const before=canonical(state);
+  expect(()=>politics.apply(state,{...ctx,states:{}},enable)).toThrow('MISSING_HOOK:M0.regimes');
+  expect(()=>politics.apply(state,{...ctx,states:{regimes:{enabled:[]}}},enable)).toThrow('INVALID_REGIMES');
+  expect(canonical(state)).toBe(before);
+  ctx.states={regimes:{enabled:['military']}};
+  expect(politics.apply(state,ctx,enable).reject).toBe('regimeDisabled');
+  expect(canonical(state)).toBe(before);
+  tick('M0',0);world.cities[1]!.alienation=65;
+  expect(order('pacify',{cityId:'B'}).reject).toBe('approvalMissing');
+  order('propose',{topic:'pacify',motionId:'m',cityId:'B'});order('vote',{motionId:'m',choice:'yes'},4);
+  const result=politics.apply(state,{...context('M4',4),states:ctx.states},null);
+  expect(result.events.find(e=>e.kind==='motionDecided')?.data).toMatchObject({regime:'council',passed:true});
 });
 test('ROLE-008: only the matching character contributes fame and title to a vote',()=>{
   const {tick,order,state}=fixture({life:{lives:[{id:'L',fame:100,titleBonusPermille:150,deckIndex:7}]}});
@@ -206,9 +226,6 @@ test('G11: core batch preflight rejects two operations on one point, or commits 
 
 test('G11: repeated same batch input is normalized before WAL is reserved; restore preserves the receipt',async()=>{
   const {createWorld,advanceBy,save,restore}=await import('../engine/core/kernel.ts');
-  const {loadRuleset}=await import('../simulator/loader.ts');
-  const {digest}=await import('../simulator/cli.ts');
-  const rules=await loadRuleset('.','standard',digest);
   const {world}=fixture();
   const {worldSeed,worldId,randomProfile,cities,roads,units,seats}=world;
   const genesis={worldSeed,worldId,randomProfile,cities,roads,units,seats};

@@ -62,7 +62,7 @@ bun run simulate --resume checkpoint.json --steps 20 --trace
 
 ## 插件与贡献
 
-- `plugins/*/manifest.json` 是唯一发现入口，目录无功能分区；每个清单必填 `description`，为非空单行文本（≤1000 码点、首尾无空白），供人了解用途，不参与授权。`harvest`、`quartermaster`、`siege`、`administration`、`skirmish`、`field-care`、`initiative`、`tactics` 组成 [standard](presets/standard.json)；[heavy](presets/heavy.json) 改选 `heavy-rations` 实现同一 `military.ration` 契约，千人周粮 30→40。用 `--lock` 查看实际拓扑、精确版本、内容摘要和绑定。未选包也会被检查基本合法性。
+- `plugins/*/manifest.json` 是唯一发现入口，目录无功能分区；每个清单必填 `description`，为非空单行文本（≤1000 码点、首尾无空白），供人了解用途，不参与授权。`harvest`、`quartermaster`、`siege`、`administration`、`skirmish`、`field-care`、`initiative`、`tactics`、`policy`、`paths`、`regimes`、`siege-methods` 组成 [standard](presets/standard.json)；[heavy](presets/heavy.json) 改选 `heavy-rations` 实现同一 `military.ration` 契约，千人周粮 30→40。用 `--lock` 查看实际拓扑、精确版本、内容摘要和绑定。未选包也会被检查基本合法性。
 - 新增一个供给组合：以 [quartermaster](plugins/quartermaster/manifest.json) 为格式参考，在插件根目录创建同级独立目录，设置唯一 id、精确版本和独立 JSON，调整 `grainPerThousand`；新增预设替换原提供者和 binding，运行 `bun run simulate --scenario reserve --preset <新预设>`。既有执行槽不需要改内核名单，两个供给槽实现不能同时启用。
 - [清单 Schema](protocol/schema/plugin.schema.json) 说明元数据与 `$defs`；[运行协议](protocol/model.ts) 和 [输入校验](protocol/validate.ts) 另做身份与引用检查。只允许已实现的 L0 操作、L1 私有观测登记、L2 自有计数字段与 L3 固定边界声明。依赖版本精确匹配，不自动下载，不读取任意执行脚本。规则目录、历史试算和实际代码的职责见 [架构](docs/architecture.md)。
 
@@ -70,13 +70,16 @@ bun run simulate --resume checkpoint.json --steps 20 --trace
 
 - [anchored](presets/anchored.json) 绑定 era-anchor，固定时钟契约，不允许动态执行代码。跨纪元封印、SQLite 与有限热换见[存档示例](docs/validation/d45-era.md)。
 
-## 当前无界面版本 d4.8
+## 当前无界面版本 d4.9
+
+- 可独立替换[城市方针](plugins/policy/gameplay.json)、[命途牌组](plugins/paths/gameplay.json)、[政体准入](plugins/regimes/gameplay.json)和[攻城目录](plugins/siege-methods/gameplay.json)。[reform 预设](presets/reform.json)是显式对照，一包绑定四槽，不能改变核心权限和战斗解析。试跑 `bun run simulate --scenario policy-trial`，再追加 `--preset reform`：同城发展档月粮 480 / 520。
+- `bun scripts/scale.ts` 运行 50 城两档基础负载各 12 个月；加 `--full` 运行同规模八域 3 个月。两档均比较独立进程的正序、反序与恢复。见[测量记录](docs/validation/d49-scale.md)。
 
 - 领域写集、读授权与插件边界见[架构](docs/architecture.md)。`standard` 默认组合[先机权重](plugins/initiative/gameplay.json)与[战术目录](plugins/tactics/gameplay.json)，`fieldcraft` 改用[双槽包](plugins/fieldcraft/gameplay.json)。同一个 `initiative` 剧本执行 `bun run simulate --scenario initiative --steps 19` 和追加 `--preset fieldcraft` 对照，首轮分别为 900/910、900/900。缺少启用玩法的绑定会拒绝创世。
 - `bun test tests/slices.test.ts tests/queries.test.ts tests/gameplay.test.ts` 检查局部复制、跨域查询与换包。
 
 - [争先与交替差分](docs/validation/d47-initiative.md) · [117 条规则与 44 个黄金用例证据](docs/validation/d46-coverage.md) · [早期八域范围](docs/validation/d4-5.md)。只做 Bun + TypeScript，Rust 保留为远期目标。没有图形界面。
-- 通过脚本 domains 显式开启 economy、intel、life、politics、registry、tactics、treaties、war。旧剧本可以重新创世；d4.8 拒绝旧版单版本快照，不改写旧档。各域进入同一周月提交和恢复流程，不另建独立模拟世界。
+- 通过脚本 domains 显式开启 economy、intel、life、politics、registry、tactics、treaties、war。旧剧本可以重新创世；d4.9 拒绝旧版单版本快照，不改写旧档。各域进入同一周月提交和恢复流程，不另建独立模拟世界。
 - 运行 `bun run simulate --scenario initiative --months 8` 检查首轮争先与后续交替。新试验由 `genesis.initiative` 显式开启；未配置时保留固定攻先历史对照。
 - [本机多人房间与截止窗口](docs/validation/d45-room.md) 需宿主提供独立席位绑定，仅回环，不对外部署。[离线批量实验](docs/validation/d4-lab.md) 仍用于基础负载对照，不代表每个席位均独立战略决策。
 - [d4.4 记录](docs/validation/d4-4.md) 和更早版本仅为历史依据，功能范围以本版实测为准。

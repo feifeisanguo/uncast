@@ -1,0 +1,91 @@
+{
+  "policy": {
+    "develop": {
+      "agriculture": 300,
+      "commerce": 200,
+      "recruit": -100,
+      "cityDefense": 0
+    },
+    "attack": {
+      "agriculture": 0,
+      "commerce": -100,
+      "recruit": 300,
+      "cityDefense": -100
+    },
+    "defend": {
+      "agriculture": 0,
+      "commerce": 0,
+      "recruit": 100,
+      "cityDefense": 300
+    },
+    "transport": {
+      "agriculture": -100,
+      "commerce": 100,
+      "recruit": 0,
+      "cityDefense": 0
+    },
+    "manual": {
+      "agriculture": 0,
+      "commerce": 0,
+      "recruit": 0,
+      "cityDefense": 0
+    }
+  },
+  "paths": {
+    "base": 10,
+    "perFact": 5,
+    "factCap": 3,
+    "flagBonus": 4,
+    "cards": [
+      {
+        "id": "b",
+        "path": "civil",
+        "flag": "checkedBooks",
+        "title": "经纶手"
+      },
+      {
+        "id": "c",
+        "path": "virtue",
+        "flag": "sharedMeal",
+        "title": "仁者"
+      },
+      {
+        "id": "d",
+        "path": "trade",
+        "flag": "openedMarket",
+        "title": "货殖家"
+      },
+      {
+        "id": "e",
+        "path": "risk",
+        "flag": "crossedAtNight",
+        "title": "奇谋士"
+      },
+      {
+        "id": "z",
+        "path": "martial",
+        "flag": "heldWatch",
+        "title": "百战将"
+      }
+    ]
+  },
+  "regimes": {
+    "enabled": [
+      "council"
+    ]
+  },
+  "siege": {
+    "methods": [
+      "assault",
+      "blockade",
+      "feint",
+      "flood",
+      "insider",
+      "persuade",
+      "tunnel"
+    ],
+    "tunnelWeeks": [
+      3
+    ]
+  }
+}

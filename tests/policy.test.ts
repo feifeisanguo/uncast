@@ -7,6 +7,9 @@ import { initControls } from '../engine/rules/conquest.ts';
 import { economy } from '../engine/rules/economy.ts';
 import { reserveMusters } from '../engine/rules/muster.ts';
 import { plannedProduction } from '../engine/rules/policy.ts';
+import {loadRuleset} from '../simulator/loader.ts';
+import {digest} from '../simulator/cli.ts';
+const rates=(await loadRuleset('.','standard',digest)).gameplay!.policy!;
 
 function fixture() {
   const city:City={id:'X',ownerId:'old',capitalId:'X',agriculture:50,commerce:25,cityDefense:40,
@@ -30,9 +33,9 @@ function fixture() {
   function reserve(...amounts:number[]) {
     const intents:Intent[]=amounts.map((amount,i)=>({kind:'recruit',unitId:'u',seatId:'a',weekIndex:ctx.weekIndex,
       intentId:'r'+i,sequence:i,amount}));
-    return reserveMusters({...world,domains:{economy:state}},world.rosters,intents,world.letters,[]);
+    return reserveMusters({...world,domains:{economy:state}},world.rosters,intents,world.letters,[],rates);
   }
-  return {city,world,state,ctx,order,apply,reserve,plan:()=>plannedProduction(city,state,8)};
+  return {city,world,state,ctx,order,apply,reserve,plan:()=>plannedProduction(city,state,8,rates)};
 }
 
 for (const [policy,grain,gold,cap,defensePermille] of [
@@ -44,7 +47,7 @@ for (const [policy,grain,gold,cap,defensePermille] of [
   expect(f.apply(o).events).toEqual([]);
   expect(f.apply(null).reject).toBeUndefined();
   expect(f.plan()).toEqual({cityId:'X',grain:Array(4).fill(grain),gold:Array(4).fill(gold)});
-  expect(economy.view(f.state,f.world.seats[0]!,f.world)).toMatchObject({policies:[{cityId:'X',policy,defensePermille}]});
+  expect(economy.view(f.state,f.world.seats[0]!,f.world,{policy:rates})).toMatchObject({policies:[{cityId:'X',policy,defensePermille}]});
   expect(f.world.controls[0]!.gateDurability).toBe(317);
   expect(f.reserve(cap-1,2)).toMatchObject({locks:[{amount:cap-1}],rejected:[{id:'r1',reason:'CAP_EXCEEDED'}]});
   expect(f.reserve(cap).locks).toHaveLength(1);
@@ -137,7 +140,7 @@ test('ECO-004/012: round the month once, only core W2 posts; repeated observatio
   expect(()=>plannedProduction(f.city,{policies:[...f.state.policies,...f.state.policies]},5)).toThrow('invalidPolicy');
   expect(f.apply(f.order('transport')).reject).toBeUndefined();
   f.apply(null);
-  const plan=plannedProduction(f.city,f.state,5);
+  const plan=plannedProduction(f.city,f.state,5,rates);
   expect(plan).toEqual({cityId:'X',grain:[12,12,12,14],gold:[1,1,1,3]});
   for (let week=0;week<4;week++) {
     const grain=plan.grain[week]!,gold=plan.gold[week]!;

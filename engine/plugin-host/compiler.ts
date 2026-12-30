@@ -5,8 +5,8 @@ import {counterWindows} from './counters.ts';
 import {parseRolls} from './rolls.ts';
 import {gameplaySlots,parseGameplay} from './gameplay.ts';
 
-const hostVersion='1.8.0';
-const boundary:CoreBoundary={boundary:'CLOCK-001',implementation:'kernel.d4.8',unload:'never'};
+const hostVersion='1.9.0';
+const boundary:CoreBoundary={boundary:'CLOCK-001',implementation:'kernel.d4.9',unload:'never'};
 const slots={
   ...gameplaySlots,
   'M4.production':{op:'production',read:'city',propose:'produce'},
@@ -156,11 +156,15 @@ function resolveOrder(selected:Map<string,ParsedPack>,bindings:Preset['bindings'
   return order;
 }
 
-function normalizedPack({manifest,files,counters,rolls}:ParsedPack):PluginPack {
+function normalizedPack({manifest,files,counters,rolls,gameplay,hooks}:ParsedPack):PluginPack {
   // These lists are sets; do not reorder the caller's arrays or ordered file data.
   const normalized:PluginManifest={...manifest};
   const {dependencies,capabilities,metadata,state}=manifest;
   if(state?.tier==='L2')normalized.state={...state,ownedFields:[...state.ownedFields].sort()};
+  if(gameplay) {
+    const rules=[...hooks].sort(compare).map(hook=>({hook,op:slots[hook].op}));
+    files={...files,[manifest.modules.content!.entry]:gameplay,[manifest.modules.rules!.entry]:rules};
+  }
   if(counters)files={...files,[manifest.modules.counters!.entry]:counters};
   if(rolls.length)files={...files,[manifest.modules.rolls!.entry]:rolls};
   if(dependencies?.conflicts)normalized.dependencies={...dependencies,conflicts:[...dependencies.conflicts].sort()};

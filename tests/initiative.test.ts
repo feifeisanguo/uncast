@@ -64,7 +64,8 @@ test('initiative: reversed input, retries, mid-month restore and d4.6 rejection'
   const replay=createWorld(reversed,rules,digest);
   expect(replay.genesisHash).toBe(initial.genesisHash);
   const archive=save(advanceBy(replay,19,digest),digest);
-  expect(archive.version).toBe('d4.8');
+  expect(archive.version).toBe('d4.9');
+  expect(()=>restore({...archive,version:'d4.8'},rules,digest)).toThrow('RULESET_MISMATCH');
   expect(()=>restore({...archive,version:'d4.7'},rules,digest)).toThrow('RULESET_MISMATCH');
   expect(()=>restore({...archive,version:'d4.6'},rules,digest)).toThrow('RULESET_MISMATCH');
   const restored=restore(JSON.parse(JSON.stringify(archive)),rules,digest);

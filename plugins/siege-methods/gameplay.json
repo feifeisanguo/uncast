@@ -1,0 +1,19 @@
+{
+  "siege": {
+    "methods": [
+      "assault",
+      "blockade",
+      "feint",
+      "fire",
+      "flood",
+      "insider",
+      "persuade",
+      "tunnel"
+    ],
+    "tunnelWeeks": [
+      2,
+      3,
+      4
+    ]
+  }
+}
