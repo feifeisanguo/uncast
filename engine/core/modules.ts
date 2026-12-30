@@ -6,8 +6,8 @@ import {domainFrame,domainNotices,openDraft} from './slices.ts';
 import {domainInputs} from './queries.ts';
 import {economy,reservedGold} from '../rules/economy.ts';
 import {intel} from '../rules/intel.ts';
-import {life} from '../rules/life.ts';
-import {politics,rank} from '../rules/politics.ts';
+import {life,lifeView,type LifeState,type PathArchive} from '../rules/life.ts';
+import {draftPolitics,politics,rank} from '../rules/politics.ts';
 import {registry} from '../rules/registry.ts';
 import {postLinkedReceipts} from '../ledgers/receipts.ts';
 import {tactics} from '../rules/tactics.ts';
@@ -35,9 +35,12 @@ export function sumDomains(states:States):Net{
   }
   return result;
 }
-export function views(world:HostFrame,seat:Seat,gameplay?:GameplayRules):States{
-  return Object.fromEntries(Object.entries(world.domains).map(([id,state])=>[id,modules[id]!.view(state,seat,domainFrame(world,id,'view'),
-    id==='economy'&&gameplay?.policy?{policy:gameplay.policy}:undefined)]));
+export function views(world:HostFrame,seat:Seat,gameplay?:GameplayRules,archive?:PathArchive):States{
+  return Object.fromEntries(Object.entries(world.domains).map(([id,state])=>{
+    const frame=domainFrame(world,id,'view');
+    if(id==='life')return [id,structuredClone(lifeView(state as LifeState,seat,frame,archive))];
+    return [id,modules[id]!.view(state,seat,frame,id==='economy'&&gameplay?.policy?{policy:gameplay.policy}:undefined)];
+  }));
 }
 export function ordering(world:HostFrame){
   const priorities=new Map(world.seats.map(a=>[a.id,world.domains.politics?rank(a):0]));
@@ -71,7 +74,8 @@ export function runModules(s:HostFrame,w:Window,expected:Net,only:'orders'|'auto
     // Other trusted reducers receive one detached private state per participating batch.
     const writable=(id:string)=>{
       if(!owned.has(id)){
-        if(id!=='life'&&id!=='registry')states[id]=structuredClone(states[id]);
+        if(id==='politics')states[id]=draftPolitics(states[id],w.phase);
+        else if(id!=='life'&&id!=='registry')states[id]=structuredClone(states[id]);
         owned.add(id);
       }
       return states[id];

@@ -1,3 +1,4 @@
+import type { TreatyEffect } from '../../protocol/effects.ts';
 import type { Fact, Genesis, Intent, Phase, Seat } from '../../protocol/model.ts';
 import { canonical, compare } from '../core/canonical.ts';
 
@@ -122,29 +123,28 @@ function debitFor(score:CourtState['scores'][number],assessed:number){
   return Math.min(score.credibility,Math.max(0,available),assessed);
 }
 
-export function applyTreatyDebits(previous:CourtState,consumed:readonly string[],
-  signals:readonly {source:string;kind:string;ledger:string;data:unknown}[]){
+export function applyTreatyDebits(previous:CourtState,consumed:readonly string[],effects:readonly TreatyEffect[]){
   const seen=new Set(consumed),events:CourtEvent[]=[];
   const scores=previous.scores.map(score=>({...score}));
-  const claims=new Map<string,{factionId:string;amount:number}>();
-  for(const signal of signals){
-    if(signal.source!=='treaties'||signal.kind!=='treatyPenalty')continue;
-    const {responsibilityId,factionId,amount}=signal.data as {responsibilityId:string;factionId:string;amount:number};
-    if(signal.ledger!=='information'||!Number.isSafeInteger(amount)||amount<0||typeof responsibilityId!=='string'||!responsibilityId)
-      throw Error('INVALID_TREATY_PENALTY');
-    if(seen.has(responsibilityId)||previous.cases.some(c=>c.proof?.responsibilityId===responsibilityId&&c.proof.appliedMonthIndex!==null))continue;
-    const prior=claims.get(responsibilityId);
-    if(prior&&prior.factionId!==factionId)throw Error('CONFLICTING_LIABILITY');
-    // The treaty producer already orders receipts by occurrence week and ID.
-    claims.set(responsibilityId,{factionId,amount:Math.max(prior?.amount??0,amount)});
+  const claims=new Map<string,TreatyEffect>();
+  for(const effect of effects){
+    const {businessKey,owner,cost}=effect;
+    const prior=claims.get(businessKey);
+    if(prior&&prior.owner.factionId!==owner.factionId)throw Error('CONFLICTING_LIABILITY');
+    // Replacing a quote preserves the producer's occurrence-week and ID order.
+    if(!prior||cost.assessed>prior.cost.assessed)claims.set(businessKey,effect);
   }
   for(const [responsibilityId,claim] of claims){
-    const score=scores.find(x=>x.factionId===claim.factionId);
-    if(!score)throw Error('INVALID_TREATY_PENALTY');
-    const amount=debitFor(score,claim.amount);
+    const {factionId}=claim.owner;
+    const accounts=scores.filter(x=>x.factionId===factionId);
+    if(accounts.length!==1)throw Error('INVALID_TREATY_PENALTY');
+    // Court evidence, including private or deferred proof, has its own writer.
+    if(seen.has(responsibilityId)||previous.cases.some(c=>c.proof?.responsibilityId===responsibilityId))continue;
+    const score=accounts[0]!;
+    const amount=debitFor(score,claim.cost.assessed);
     score.credibility-=amount;
     seen.add(responsibilityId);
-    events.push({kind:'treatyDebit',ledger:'information',data:{factionId:claim.factionId,amount,responsibilityId}});
+    events.push({kind:'treatyDebit',ledger:'information',data:{factionId,amount,responsibilityId}});
   }
   return {state:{...previous,scores},consumed:[...seen],events};
 }

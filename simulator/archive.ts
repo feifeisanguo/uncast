@@ -229,6 +229,8 @@ export class Archive {
   #fault:Fault|null;
   #queued:Intent[]=[];
   #attemptedHead:string|null=null;
+  // Not published until storage acknowledges this exact head, including a lost ACK retry.
+  #attemptedHistory:Pick<Session,'history'|'pathArchive'>|null=null;
   readonly #store:ArchiveStore;
   private constructor(store:ArchiveStore,active:Active,head:string,pending:Pending|null){
     this.#store=store;this.#active=active;this.#head=head;this.#pending=pending;
@@ -292,7 +294,10 @@ export class Archive {
       const durable=last.entry,s=draft,state={...s.state,...durable.delta};
       check(durable.commit.prevHash===lastCommit(s) && durable.bundleHash===this.bundleHash &&
         hash(state)===durable.commit.stateHash,'RECEIPT_MISMATCH');
-      const session=deepFreeze({...s,state,steps:durable.steps,commits:[...s.commits,durable.commit]});
+      const history=this.#attemptedHistory;
+      check(history!==null,'RECEIPT_MISMATCH');
+      const session=deepFreeze({...s,state,...history,steps:durable.steps,commits:[...s.commits,durable.commit]});
+      this.#attemptedHistory=null;
       this.#active={...this.#active,session};this.#head=last.head;this.#pending=null;this.#fault=null;
       return receipt(last);
     }
@@ -305,7 +310,7 @@ export class Archive {
   }
   #settle(draft:Session):Receipt {
     const parent=this.#head,bundleHash=this.bundleHash,queued=this.#queued;
-    this.#attemptedHead=null;
+    this.#attemptedHead=null;this.#attemptedHistory=null;
     try {
       if(!this.#pending)this.#checkpoint({parent,bundleHash,queued,phase:phaseOf(draft),process:[],fault:null});
       while(!closing(draft))draft=advance(draft,digest);
@@ -317,7 +322,9 @@ export class Archive {
       this.#checkpoint({parent,bundleHash,queued,phase,process,fault:null});
       const {active,entry}=settlement(this.#active,draft,queued),frame=wrap(parent,entry);
       this.#attemptedHead=frame.head;
+      this.#attemptedHistory={history:active.session.history,pathArchive:active.session.pathArchive};
       this.#store.write(parent,this.#pending,null,frame);
+      this.#attemptedHistory=null;
       this.#active=active;this.#head=frame.head;this.#pending=null;this.#fault=null;
       return receipt(frame);
     }catch(error){

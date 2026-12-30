@@ -1,7 +1,8 @@
 import {describe, expect, test} from 'bun:test';
 import type {Fact, Genesis, Intent, Phase, Seat} from '../protocol/model.ts';
 
-import {applyTreatyDebits, atPeace, canInvestigate, courtStep, courtView, initCourt, type CourtState} from '../engine/rules/court.ts';
+import {settleTreatyReceipts} from '../engine/ledgers/receipts.ts';
+import {atPeace, canInvestigate, courtStep, courtView, initCourt, type CourtState} from '../engine/rules/court.ts';
 type Result = {state:CourtState;events:{kind:string;ledger:'information'|'authority'|'relationship';data:unknown}[]};
 
 // 黑盒验收：事件是权威提案，不是客户端消息。私密性只通过完整 courtView 比对。
@@ -188,15 +189,16 @@ describe('G42 代表窗口 / LIFE-002/003',()=>{
 test('DIP-007: treaty claims and independent court evidence share one monthly cap',()=>{
   const start=investigate(incident('W5'));
   const claim=(amount:number)=>({source:'treaties',kind:'treatyPenalty',ledger:'information',
-    data:{factionId:'south',responsibilityId:'breach',amount}});
-  const paid=applyTreatyDebits(start,[],[claim(25),claim(40),claim(40)]);
-  expect(paid.events).toMatchObject([{kind:'treatyDebit',data:{amount:40}}]);
-  expect(applyTreatyDebits(start,[],[claim(40),claim(25)])).toEqual(paid);
+    data:{factionId:'south',responsibilityId:'breach',amount}} as const);
+  const paid=settleTreatyReceipts(start,[],[claim(25),claim(40),claim(40)],'C3',3);
+  expect(paid.events).toEqual([{kind:'treatyDebit',ledger:'information',data:claim(40).data}]);
+  expect(paid.consumed).toEqual(['breach']);
+  expect(settleTreatyReceipts(start,[],[claim(40),claim(25)],'C3',3)).toEqual(paid);
   const {c3,c4}=close(paid.state);
   expect(events(c3,'credibilityClosed')).toMatchObject([{data:{deduction:10,next:40,tier:'观望'}}]);
   expect(c4.state.scores.find(s=>s.factionId==='south')?.published).toBe(40);
-  expect(applyTreatyDebits(c4.state,paid.consumed,[claim(40)]).events).toEqual([]);
+  expect(settleTreatyReceipts(c4.state,paid.consumed,[claim(40)],'C3',7).events).toEqual([]);
   expect(events(close(c4.state,7).c3,'credibilityClosed')).toEqual([]);
-  expect(()=>applyTreatyDebits(start,[],[claim(-5)])).toThrow('INVALID_TREATY_PENALTY');
+  expect(()=>settleTreatyReceipts(start,[],[claim(-5)],'C3',3)).toThrow('INVALID_TREATY_PENALTY');
   expect(start.scores.find(s=>s.factionId==='south')?.credibility).toBe(90);
 });

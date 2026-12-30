@@ -1,6 +1,8 @@
 import type {Action,Frame,Notice} from '../../protocol/domain.ts';
-import type {LinkedEffect} from '../../protocol/effects.ts';
-import {proposeLinkedEffect} from './proposals.ts';
+import type {OrderEffect} from '../../protocol/effects.ts';
+import type {Phase} from '../../protocol/model.ts';
+import {proposeLinkedEffect,proposeTreatyEffects} from './proposals.ts';
+import {applyTreatyDebits,type CourtState} from '../rules/court.ts';
 import {relocateVeterans} from '../rules/registry.ts';
 import type {PoliticsState} from '../rules/politics.ts';
 
@@ -34,7 +36,7 @@ function factionPool(state:unknown,factionId:string){
 }
 
 // Private by design: no domain can submit its own unverified write set.
-function post(effect:LinkedEffect,world:Frame,states:States,writable:Writable):Rejection|undefined {
+function post(effect:OrderEffect,world:Frame,states:States,writable:Writable):Rejection|undefined {
   switch(effect.kind){
     case 'spendCityWorkOrder':{
       const {cityId}=effect.owner;
@@ -70,4 +72,12 @@ export function postLinkedReceipts(world:Frame,states:States,order:Action,events
   const reason=post(effect,world,states,writable);
   if(!reason)consumed?.add(effect.businessKey);
   return reason;
+}
+
+// Automatic C3 effects use the world's historical responsibility keys, not
+// the per-order attempt set. Validate the whole window before proposing writes.
+export function settleTreatyReceipts(previous:CourtState,consumed:readonly string[],
+  signals:readonly (Notice & {source:string})[],phase:Phase,weekIndex:number){
+  const effects=proposeTreatyEffects(signals,phase,weekIndex);
+  return applyTreatyDebits(previous,consumed,effects);
 }

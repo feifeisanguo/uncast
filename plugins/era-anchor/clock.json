@@ -1,5 +1,5 @@
 {
   "boundary": "CLOCK-001",
-  "implementation": "kernel.d4.9",
+  "implementation": "kernel.d4.10",
   "unload": "never"
 }

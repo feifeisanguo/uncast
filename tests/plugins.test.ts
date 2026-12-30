@@ -38,7 +38,7 @@ test('PLUGIN-001: selected graph, ASCII ready queue, deterministic lock and no c
   expect(result).toEqual(compile([...packs,data('unused')],bindings,['a','A','B']));
   expect(result.manifestHash).toBe(digest(canonical(result.lock)));
   const lock=result.lock as {hostVersion:string;bindings:Preset['bindings'];plugins:{id:string;version:string;contentHash:string}[]};
-  expect(lock.hostVersion).toBe('1.9.0');
+  expect(lock.hostVersion).toBe('1.10.0');
   expect(lock.bindings).toEqual(bindings);
   expect(lock.plugins[0]?.id).toBe('B');
   expect(lock.plugins[0]?.version).toBe(v);
@@ -56,7 +56,7 @@ test('PLUGIN-001: selected graph, ASCII ready queue, deterministic lock and no c
 test('PLUGIN-001: Schema pins the actual anchor and only the declared gameplay operations',async()=>{
   const schema=await Bun.file('protocol/schema/plugin.schema.json').json();
   const anchor=await Bun.file('plugins/era-anchor/manifest.json').json();
-  expect(anchor.version).toBe('1.4.0');
+  expect(anchor.version).toBe('1.5.0');
   expect(schema.allOf).toContainEqual(expect.objectContaining({then:{const:anchor}}));
   const defs=schema.$defs;
   expect(defs.boundary.const).toEqual(await Bun.file('plugins/era-anchor/clock.json').json());

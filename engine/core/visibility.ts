@@ -3,7 +3,7 @@ import type {Seat} from '../../protocol/model.ts';
 import type {CourtState} from '../rules/court.ts';
 import type {PoliticsState} from '../rules/politics.ts';
 import type {LifeState} from '../rules/life.ts';
-import {battleFacts,type BattleFacts} from '../domain/battle-facts.ts';
+import {battleFacts} from '../domain/battle-facts.ts';
 import {compare} from './canonical.ts';
 
 type Seal='W6'|'C6';
@@ -59,29 +59,54 @@ type Scope={cities:Set<string>;units:Set<string>;active:boolean};
 
 // Occupation, a pending C1 transfer or stale legal title cannot grant accounts
 // or command. Build this index just once for the whole set of W6/C6 inboxes.
-function administered(world:ScopeWorld){
-  const legal=new Map(world.cities.map(c=>[c.id,c.ownerId]));
+function administered(world:ScopeWorld,legal=new Map(world.cities.map(c=>[c.id,c.ownerId])),pending=new Set(world.pendingAccess)){
   const owners=new Map<string,string>();
   for(const c of world.controls)if(legal.get(c.cityId)===c.legalOwnerId && c.administrationId===c.legalOwnerId &&
-    c.militaryControlId===c.legalOwnerId && !world.pendingAccess?.includes(c.cityId))owners.set(c.cityId,c.legalOwnerId);
+    c.militaryControlId===c.legalOwnerId && !pending.has(c.cityId))owners.set(c.cityId,c.legalOwnerId);
   return owners;
+}
+
+type WindowSeal={phase:Seal;prior:Inbox|undefined;grant:RecordData|undefined};
+
+// A single-seat query need not build these tables. At seal time share them
+// across seats, but still check the complete binding within each seat bucket.
+function scopeIndex(world:ScopeWorld,pending:Set<string>,owners:Map<string,string>){
+  const politics=world.domains?.politics as PoliticsState|undefined;
+  const life=world.domains?.life as LifeState|undefined;
+  const seats=new Map<string,Seat>(),lives=new Map<string,LifeState['lives'][number]>();
+  for(const seat of world.seats)if(!seats.has(seat.id))seats.set(seat.id,seat);
+  for(const row of life?.lives??[])if(!lives.has(row.id))lives.set(row.id,row);
+  return {seats,lives,pending,
+    authority:Map.groupBy(politics?.authority??[],x=>x.seatId),
+    suspended:Map.groupBy(politics?.suspended??[],x=>x.seatId),
+    commands:Map.groupBy(politics?.commands??[],x=>x.seatId),
+    controls:Map.groupBy(world.controls,c=>c.cityId),
+    citiesByOwner:Map.groupBy(owners,([,owner])=>owner),
+    byCity:Map.groupBy(world.units,u=>u.cityId),byOwner:Map.groupBy(world.units,u=>u.ownerId),
+    byUnit:Map.groupBy(world.units,u=>u.id)};
 }
 
 // The politics snapshot is the Genesis / most recent W0 grant. A caller's
 // retained Seat (even with the same seatId) cannot authenticate its successor.
-export function officeScope(world:ScopeWorld,seat:Seat,owners=administered(world),seal?:{phase:Seal;prior:Inbox|undefined;grant:RecordData|undefined}):Scope {
+export function officeScope(world:ScopeWorld,seat:Seat,owners=administered(world),seal?:WindowSeal):Scope {
+  return resolveScope(world,seat,owners,seal);
+}
+
+function resolveScope(world:ScopeWorld,seat:Seat,owners:Map<string,string>,seal?:WindowSeal,index?:ReturnType<typeof scopeIndex>):Scope {
   const cities=new Set<string>(),units=new Set<string>(),denied={cities,units,active:false};
-  const current=world.seats.find(a=>a.id===seat.id);
+  const current=index?index.seats.get(seat.id):world.seats.find(a=>a.id===seat.id);
   if(!current||current.characterId!==seat.characterId||current.factionId!==seat.factionId||current.role!==seat.role||
      current.cityId!==seat.cityId||current.weeklyActionLimit<=0||seat.weeklyActionLimit<=0||seat.factionId==='neutral')return denied;
   const politics=world.domains?.politics as PoliticsState|undefined;
   const matches=(x:PoliticsState['suspended'][number])=>x.seatId===seat.id && x.factionId===seat.factionId &&
     x.characterId===(seat.characterId??seat.id);
-  const auth=politics?.authority?.find(matches);
-  const life=(world.domains?.life as LifeState|undefined)?.lives.find(x=>x.id===seat.characterId);
+  const auth=(index?index.authority.get(seat.id):politics?.authority)?.find(matches);
+  const suspended=index?index.suspended.get(seat.id):politics?.suspended;
+  const life=index?(seat.characterId===undefined?undefined:index.lives.get(seat.characterId)):
+    (world.domains?.life as LifeState|undefined)?.lives.find(x=>x.id===seat.characterId);
   if(life?.deathEventId||life?.suspended)return denied;
   if(world.domains && Object.hasOwn(world.domains,'politics')){
-    if(!seat.role||!auth||!(auth.limit>0)||!Array.isArray(auth.cityIds)||politics?.suspended?.some(matches)||
+    if(!seat.role||!auth||!(auth.limit>0)||!Array.isArray(auth.cityIds)||suspended?.some(matches)||
        !(auth.role===seat.role||auth.role==='commander'&&seat.role==='general'))return denied;
   }
   const grant=seal?.grant,scope=grant?.scope;
@@ -90,19 +115,39 @@ export function officeScope(world:ScopeWorld,seat:Seat,owners=administered(world
   // Preserve the original faction/city snapshot contract only for legacy
   // scripts. Their event inboxes already used the narrower office policy.
   const legacy=!seal&&!politics;
-  for(const [id,owner] of owners){
-    if(owner!==seat.factionId||auth&&!auth.cityIds.includes(id)||Array.isArray(scope)&&!scope.includes(id))continue;
-    if(seal?.phase==='C6'&&!seal.prior?.cities.includes(id))continue;
-    if(seat.role==='ruler'||(legacy?(!seat.cityId||seat.cityId===id):seat.role==='governor'&&seat.cityId===id))cities.add(id);
+  if(seat.role==='ruler'||legacy&&!seat.cityId){
+    const authorized=auth&&new Set(auth.cityIds),granted=Array.isArray(scope)?new Set(scope):undefined;
+    const previous=seal?.phase==='C6'?new Set(seal.prior?.cities):undefined;
+    const sites=index?index.citiesByOwner.get(seat.factionId)??[]:owners;
+    for(const [id,owner] of sites){
+      if(owner!==seat.factionId||authorized&&!authorized.has(id)||granted&&!granted.has(id)||previous&&!previous.has(id))continue;
+      cities.add(id);
+    }
+  }else if((legacy||seat.role==='governor')&&seat.cityId!==undefined){
+    const id=seat.cityId;
+    if(owners.get(id)===seat.factionId&&(!auth||auth.cityIds.includes(id))&&(!Array.isArray(scope)||scope.includes(id))&&
+       (seal?.phase!=='C6'||seal.prior?.cities.includes(id)))cities.add(id);
   }
   // cityIds is an administrative scope, empty for generals. As in canDirect,
   // their posting and accepted, character-bound commands grant units, not L4/5.
-  const orders=new Set(seat.role==='general'?politics?.commands?.filter(x=>matches(x)&&x.status==='obey').map(x=>x.unitId):[]);
-  for(const u of world.units){
-    if(u.ownerId!==seat.factionId||world.pendingAccess?.includes(u.cityId)||seal?.phase==='C6'&&!seal.prior?.units.includes(u.id))continue;
+  const commands=index?index.commands.get(seat.id):politics?.commands;
+  const orders=new Set(seat.role==='general'?commands?.filter(x=>matches(x)&&x.status==='obey').map(x=>x.unitId):[]);
+  let candidates=world.units;
+  if(index){
+    if(seat.role==='ruler')candidates=index.byOwner.get(seat.factionId)??[];
+    else {
+      candidates=seat.cityId===undefined?[]:index.byCity.get(seat.cityId)??[];
+      if(orders.size)candidates=candidates.concat([...orders].flatMap(id=>index.byUnit.get(id)??[]));
+    }
+  }
+  const previousUnits=seal?.phase==='C6'?new Set(seal.prior?.units):undefined;
+  for(const u of candidates){
+    if(u.ownerId!==seat.factionId||previousUnits&&!previousUnits.has(u.id))continue;
+    if(index?index.pending.has(u.cityId):world.pendingAccess?.includes(u.cityId))continue;
     const posted=seat.role==='general'&&seat.cityId===u.cityId;
     if(owners.get(u.cityId)!==seat.factionId){
-      const occupied=world.controls.some(c=>c.cityId===u.cityId&&c.militaryControlId===seat.factionId&&c.legalOwnerId!==seat.factionId);
+      const controls=index?index.controls.get(u.cityId):world.controls;
+      const occupied=controls?.some(c=>c.cityId===u.cityId&&c.militaryControlId===seat.factionId&&c.legalOwnerId!==seat.factionId);
       if(occupied&&(seat.role==='ruler'||posted))units.add(u.id);
       continue;
     }
@@ -130,7 +175,7 @@ function publicReading(key:string,d:RecordData,phase:Seal,legal:Map<string,strin
   }
 }
 
-function privateReading(key:string,d:RecordData,seat:Seat,scope:Scope,phase:Seal):Reading|undefined {
+function privateReading(key:string,d:RecordData,seat:Seat,scope:Scope,phase:Seal,pathIds:readonly string[]):Reading|undefined {
   const own=d.seatId===seat.id && (d.characterId===undefined||d.characterId===(seat.characterId??seat.id));
   if(own)switch(key){
     case 'authority:accepted':case 'authority:rejected': {
@@ -145,7 +190,7 @@ function privateReading(key:string,d:RecordData,seat:Seat,scope:Scope,phase:Seal
     case 'authority:planAdmission':return readings(d,['active','limit']);
     case 'authority:tacticalRedirected':return readings(d,['tacticalReserve']);
     case 'relationship:pathChosen':
-      if(phase==='C6' && seat.characterId && d.characterId===seat.characterId && oneOf(d.cardId,['a','b','c','d','e','ab']))
+      if(phase==='C6' && seat.characterId && d.characterId===seat.characterId && oneOf(d.cardId,pathIds))
         return {cardId:d.cardId,...readings(d,['seasonIndex','pathRank'])};
       return;
     case 'information:inquiryAccepted':
@@ -196,21 +241,63 @@ function privateReading(key:string,d:RecordData,seat:Seat,scope:Scope,phase:Seal
   }
 }
 
-export function capture(prior:Visibility,world:Frame & ScopeWorld,events:readonly Notice[],phase:'W6'|'C6'):Visibility {
+type Scoped={key:string;kind:string;data:RecordData;battle?:Entry};
+type Buckets=Map<string,Scoped[]>;
+function bucket(table:Buckets,id:unknown,row:Scoped){
+  if(typeof id!=='string')return;
+  const rows=table.get(id);
+  if(rows)rows.push(row);
+  else table.set(id,[row]);
+}
+
+// A route is only a candidate, never an authorization. Index each occurrence
+// separately: a transfer can match twice but two equal notices must both count.
+function noticeIndex(){
+  const seats:Buckets=new Map(),characters:Buckets=new Map(),cities:Buckets=new Map(),units:Buckets=new Map();
+  function add(row:Scoped,phase:Seal){
+    const {key,kind,data}=row;
+    if(key==='material:battleRound'||key==='material:battleResolved'){
+      if(phase!=='W6')return;
+      const facts=battleFacts(data),round=count(data.round)?{round:data.round}:{};
+      for(const loss of facts.losses)bucket(units,loss.unitId,{...row,battle:{kind,data:{...loss,...round}}});
+      // Contributions disclose an effective strike, never the opponent's split.
+      for(const {unitId,loss} of facts.contributions)bucket(units,unitId,{...row,
+        battle:{kind:'battleContribution',data:{unitId,...round,contributed:loss>0}}});
+      return;
+    }
+    bucket(seats,data.seatId,row);
+    bucket(seats,data.holderId,row);
+    if(key==='authority:meritPosted')bucket(characters,data.characterId,row);
+    bucket(cities,data.cityId,row);
+    bucket(cities,data.fromCityId,row);
+    bucket(cities,data.toCityId,row);
+    bucket(units,data.unitId,row);
+  }
+  function candidates(seat:Seat,access:Scope){
+    const found=new Set(seats.get(seat.id));
+    if(seat.characterId)for(const row of characters.get(seat.characterId)??[])found.add(row);
+    for(const id of access.cities)for(const row of cities.get(id)??[])found.add(row);
+    for(const id of access.units)for(const row of units.get(id)??[])found.add(row);
+    return found;
+  }
+  return {add,candidates};
+}
+
+export function capture(prior:Visibility,world:Frame & ScopeWorld,events:readonly Notice[],phase:'W6'|'C6',
+  pathIds:readonly string[]=['a','b','c']):Visibility {
   // W6 has already advanced the world cursor; C6 closes the same fourth week.
   const weekIndex=Math.max(0,world.weekIndex-1);
-  const legal=new Map(world.cities.map(c=>[c.id,c.ownerId])),owners=administered(world);
+  const legal=new Map(world.cities.map(c=>[c.id,c.ownerId])),pending=new Set(world.pendingAccess);
+  const owners=administered(world,legal,pending),index=scopeIndex(world,pending,owners);
   const frozen=new Map<string,RecordData>(),shared:Entry[]=[];
-  const scoped:{key:string;kind:string;data:RecordData;battle?:BattleFacts}[]=[];
+  const scoped=noticeIndex();
   for(const {kind,ledger,data} of events){
     if(!record(data))continue;
     const key=ledger+':'+kind;
     if(key==='authority:authorityFrozen' && typeof data.seatId==='string')frozen.set(data.seatId,data);
     const visible=publicReading(key,data,phase,legal);
     if(visible)shared.push({kind,data:visible});
-    else if(key==='material:battleRound'||key==='material:battleResolved'){
-      if(phase==='W6')scoped.push({key,kind,data,battle:battleFacts(data)});
-    }else scoped.push({key,kind,data});
+    else scoped.add({key,kind,data},phase);
   }
   // Match this month's assessments, not the number of notices: a new C4
   // grant for the same faction may coexist with a debit due today.
@@ -233,24 +320,19 @@ export function capture(prior:Visibility,world:Frame & ScopeWorld,events:readonl
     const last=previous.get(seat.id);
     const old=last && samePerson(last,seat)?last:undefined;
     const grant=frozen.get(seat.id);
-    const access=officeScope(world,seat,owners,{phase,prior:old,grant});
+    const access=resolveScope(world,seat,owners,{phase,prior:old,grant},index);
     const entries=[...shared];
-    for(const {key,kind,data,battle} of scoped){
+    for(const {key,kind,data,battle} of scoped.candidates(seat,access)){
       // A bare seat reference cannot bind a predecessor's receipt. After W0
       // the new occupant can still receive current city and unit reports.
       const personal=data.seatId===seat.id||data.holderId===seat.id;
       if((!access.active || (last && !old && (phase==='C6'||personal&&world.domains?.politics))) &&
          (!seat.characterId || data.characterId!==seat.characterId))continue;
       if(battle){
-        const round=count(data.round)?{round:data.round}:{};
-        for(const loss of battle.losses)if(access.units.has(loss.unitId))entries.push({kind,data:{...loss,...round}});
-        // An effective strike is the unit's own fact. Its size and casualty
-        // split are the opponent's, and neither is a second material receipt.
-        for(const {unitId,loss} of battle.contributions)if(access.units.has(unitId))
-          entries.push({kind:'battleContribution',data:{unitId,...round,contributed:loss>0}});
+        entries.push({kind:battle.kind,data:{...battle.data}});
         continue;
       }
-      const reading=privateReading(key,data,seat,access,phase);
+      const reading=privateReading(key,data,seat,access,phase,pathIds);
       if(!reading)continue;
       // Unit command is not a grant to inspect the treasury or its releases.
       if(world.domains?.politics && seat.role==='general' && typeof reading.unitId==='string'){
@@ -276,8 +358,18 @@ export function since(v:Visibility,seat:Seat,after:number):unknown[] {
   if(!count(after))return [];
   const stream=v.inboxes.find(box=>samePerson(box,seat));
   if(!stream||after>=stream.length)return [];
+  // Pages are contiguous but variable-sized. Find the first one containing
+  // an unread seq without walking the already acknowledged history.
+  const pages=stream.pages;
+  let lo=0,hi=pages.length;
+  while(lo<hi){
+    const mid=Math.floor((lo+hi)/2),page=pages[mid]!;
+    if(page.start+page.entries.length-1<=after)lo=mid+1;
+    else hi=mid;
+  }
   const result:unknown[]=[];
-  for(const {start,entries,phase,weekIndex} of stream.pages){
+  for(let p=lo;p<pages.length;p++){
+    const {start,entries,phase,weekIndex}=pages[p]!;
     for(let i=Math.max(0,after-start+1);i<entries.length;i++){
       const {kind,data}=entries[i]!;
       result.push({seatId:seat.id,seq:start+i,phase,weekIndex,kind,data:{...data}});

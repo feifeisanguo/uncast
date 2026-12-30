@@ -1,14 +1,14 @@
 import {admitted,validateAdmission} from '../rules/admission.ts';
 import {drawRegistry} from './draw.ts';
 import {startup,views,sumDomains,ordering,runModules,type States} from './modules.ts';
-import {blankVisibility,capture,since} from './visibility.ts';
+import {blankVisibility,capture,since,type Visibility} from './visibility.ts';
 import {validateLedgers} from './ledgers.ts';
 import {warCommitments} from '../rules/war.ts';
 import {reservedGold} from '../rules/economy.ts';
 import {recallVeterans,veteranMass,registryFeed,registryAttrition} from '../rules/registry.ts';
 import {blocksAttack} from '../rules/treaties.ts';
 import {battleOrder} from '../rules/initiative.ts';
-import {openPoliticalWeek,type PoliticsState,monthlyRisk,type AlienationAdjustment} from '../rules/politics.ts';
+import {draftPolitics,openPoliticalWeek,type PoliticsState,monthlyRisk,type AlienationAdjustment} from '../rules/politics.ts';
 import {openWorkOrders} from '../domain/authority.ts';
 import {signature} from '../../protocol/actions.ts';
 import {train,deliverPrisoners} from '../rules/service.ts';
@@ -16,7 +16,8 @@ import {observations} from '../plugin-host/rolls.ts';
 import {requireGameplay} from '../plugin-host/gameplay.ts';
 import {initialPluginState,updatePluginState} from '../plugin-host/counters.ts';
 import {initControls,settleControls} from '../rules/conquest.ts';
-import {initCourt,atPeace,courtStep,courtView,canInvestigate,applyTreatyDebits} from '../rules/court.ts';
+import {initCourt,atPeace,courtStep,courtView,canInvestigate} from '../rules/court.ts';
+import {settleTreatyReceipts} from '../ledgers/receipts.ts';
 import {authorized,fulfillMuster,reserveMusters} from '../rules/muster.ts';
 import {assertRosterLocks,controlled,controller,inCombat,visibleCities,visibleUnits,permitted,gather,logisticsRoute,passagePairs,rebase} from './front.ts';
 import {borderOf} from '../domain/border.ts';
@@ -33,19 +34,23 @@ import {advanceCare, finishCare, isReady, rest, returnMass, startCare, type Care
 import {applyAttritionToRoster,verifyRosters} from '../rules/roster.ts';
 import {canonical,compare,deepFreeze} from './canonical.ts';
 import {resolveWaves} from './waves.ts';
-import {emit,invariant,plugin,fieldMembers,type AcceptedAttack,type Candidate,type Snapshot,type Commit,type Balance} from './transaction.ts';
+import {emit,invariant,plugin,fieldMembers,visibilityHead,type AcceptedAttack,type Candidate,type Snapshot,type Commit,type Balance} from './transaction.ts';
 export type {JournalEvent,Commit} from './transaction.ts';
 
 import {domainInputs} from './queries.ts';
 import {domainFrame} from './slices.ts';
 import {servingLoyalty} from '../rules/intel.ts';
+import {archiveClosedPaths,type LifeState,type PathArchive} from '../rules/life.ts';
 
-export const version='d4.9';
+export const version='d4.10';
 const week:Phase[]=['W0','W1','W2','W3','W4','W5','W6'];
 export const schedule:readonly Phase[]=Object.freeze(['M0','M1','M2','M3','M4',...week,...week,...week,...week,'C1','C2','C3','C4','C5','C6'] as Phase[]);
 export interface Session {
   readonly script:Script;readonly rules:CompiledRuleset;readonly genesisHash:string;
   readonly state:Snapshot;readonly commits:readonly Commit[];readonly steps:number;
+  // Derived immutable, already-authorized pages. Rebuilt at the original seals on replay.
+  readonly history:Visibility;
+  readonly pathArchive:PathArchive;
   readonly candidate:Candidate|null;
 }
 const idOrder=(a:{id:string},b:{id:string})=>compare(a.id,b.id);
@@ -99,11 +104,12 @@ export function createWorld(raw:unknown,rules:CompiledRuleset,digest:Digest):Ses
     invariant(!automated&&!script.intents.some(i=>i.kind==='attack')&&!script.facts.some(f=>f.kind==='siege')&&(!g.seats.some(x=>x.characterId)||!!script.domains?.includes('life'))&&!script.domains?.some(x=>x==='war'||x==='tactics'),'UNSUPPORTED_RANDOM_SYSTEM');
   }
   const genesisHash=digest(canonical({version,drawRegistry,manifestHash:rules.manifestHash,genesis:g,rosters,domains:script.domains??[]}));
-  const state:Snapshot={...g,mapVersion:0,accessVersion:0,passage:[],domains:{},aiMemory:{},visibility:blankVisibility(),revoked:[],pendingAccess:[],weekIndex:0,shipments:[],plans:[],rosters,encounters:[],careOrders:[],controls:initControls(g.cities),court:initCourt(g),
+  const history=blankVisibility();
+  const state:Snapshot={...g,mapVersion:0,accessVersion:0,passage:[],domains:{},aiMemory:{},visibility:visibilityHead(history),revoked:[],pendingAccess:[],weekIndex:0,shipments:[],plans:[],rosters,encounters:[],careOrders:[],controls:initControls(g.cities),court:initCourt(g),
     letters:{},assaults:[],custody:[],pluginState:initialPluginState(rules),balances:balance(g,[],rosters),remaining:[],samples:[]};
   state.domains=startup(state,script.domains??[]);
   state.balances=totalBalance(state);
-  return deepFreeze({script,rules,genesisHash,state,steps:0,commits:[],candidate:null});
+  return deepFreeze({script,rules,genesisHash,state,history,pathArchive:{},steps:0,commits:[],candidate:null});
 }
 function locked(c:Candidate,id:string):boolean {
   return warCommitments(c.state.domains.war).includes(id)||c.attacks.some(a=>fieldMembers(a).includes(id))||
@@ -338,7 +344,7 @@ function extensions(c:Candidate,phase:Phase,weekIndex:number,digest:Digest,only:
     if(event.source==='treaties'&&event.kind==='treatyPenalty')invariant(phase==='C3','INVALID_TREATY_PENALTY');
   }
   if(phase==='C3'&&s.domains.treaties){
-    const proposal=applyTreatyDebits(s.court,s.revoked,signals);
+    const proposal=settleTreatyReceipts(s.court,s.revoked,signals,phase,weekIndex);
     s.court=proposal.state;s.revoked=proposal.consumed;
     for(const event of proposal.events)emit(c,phase,event.ledger,event.kind,event.data);
   }
@@ -406,7 +412,7 @@ function runPhase(c:Candidate,phase:Phase,script:Script,rules:CompiledRuleset,di
       s.assaults=s.assaults.filter(t=>!cease(t));
       extensions(c,phase,w,digest,'auto',[],id=>id==='life');
       if(s.domains.politics){
-        s.seats=s.seats.map(a=>({...a}));s.domains={...s.domains,politics:structuredClone(s.domains.politics)};
+        s.seats=s.seats.map(a=>({...a}));s.domains={...s.domains,politics:draftPolitics(s.domains.politics,'W0')};
         const events=openPoliticalWeek(s.domains.politics as PoliticsState,{world:domainFrame(s,'politics'),actor:null,phase,weekIndex:w,lockedIds:inCombat(s),
           besiegedIds:facts.flatMap(f=>f.kind==='siege'&&f.encirclement>=60?[f.cityId]:[]),hungryIds:[],events:[],states:domainInputs('politics',s.domains,{gameplay:c.gameplay},[]),orders:[]});
         for(const e of events)emit(c,phase,e.ledger,e.kind,e.data,'politics');
@@ -620,14 +626,16 @@ function runPhase(c:Candidate,phase:Phase,script:Script,rules:CompiledRuleset,di
   }
   if(['M0','M1','M2','M3','W1','W2','C1','C4','C5','C6'].includes(phase))extensions(c,phase,actualWeek,digest);
 }
-function seal(s:Session,c:Candidate,phase:'W6'|'C6',digest:Digest):Commit {
+function seal(s:Session,c:Candidate,phase:'W6'|'C6',digest:Digest):{entry:Commit;history:Visibility} {
   const state=c.state,month=phase==='C6',period=month?state.weekIndex/4-1:state.weekIndex-1;
   const tail=month?s.commits.slice(-4):[];
   if(month)invariant(tail.length===4&&tail.every((q,j)=>q.kind==='week'&&q.period===period*4+j),'WEEK_CHAIN');
   assertRosterLocks(state);
   state.pluginState=updatePluginState(s.rules,s.state.pluginState,phase,c.events);
   validateLedgers(state,c.events);
-  if(Object.keys(state.domains).length)state.visibility=capture(s.state.visibility,state,c.events,phase);
+  const pathIds=month&&state.domains.life ? [...s.rules.gameplay!.paths!.cards.map(card=>card.id),'ab'] : undefined;
+  const history=Object.keys(state.domains).length?capture(s.history,state,c.events,phase,pathIds):s.history;
+  if(history!==s.history)state.visibility=visibilityHead(history);
   for(const city of state.cities)invariant(liquid(state,city.id)>=0,'OVERDRAWN_RESERVATION');
   const totals=totalBalance(state);invariant(canonical(totals)===canonical(c.expected),'UNBALANCED_LEDGER');
   verifyRosters(state.units,state.rosters);
@@ -658,7 +666,7 @@ function seal(s:Session,c:Candidate,phase:'W6'|'C6',digest:Digest):Commit {
     {intents:c.orders.filter(i=>!isChoice(i)),facts:s.script.facts.filter(i=>i.weekIndex===period)};
   const inputHash=digest(canonical(inputs));
   const body={kind,period,prevHash:s.commits.at(-1)?.hash??s.genesisHash,inputHash,stateHash:digest(canonical(state)),events:c.events,weekRefs:tail.map(x=>x.hash)};
-  return {...body,hash:digest(canonical(body))};
+  return {entry:{...body,hash:digest(canonical(body))},history};
 }
 // A draft may span multiple phases; only the published head is visible to query callers.
 export function advance(s:Session,digest:Digest,evaluation:'forward'|'reverse'='forward'):Session {
@@ -693,8 +701,16 @@ export function advance(s:Session,digest:Digest,evaluation:'forward'|'reverse'='
     if(phase==='C1')state.pendingAccess=state.controls.filter(x=>prev.controls.find(y=>y.cityId===x.cityId)?.legalOwnerId!==x.legalOwnerId).map(x=>x.cityId);
   }
   if(phase==='W6'||phase==='C6'){
-    const entry=seal(s,draft,phase,digest);
-    return deepFreeze({...s,steps:s.steps+1,state:draft.state,candidate:null,commits:[...s.commits,entry]});
+    let pathArchive=s.pathArchive;
+    if(phase==='W6'&&state.domains.life&&state.weekIndex%12===1){
+      const closed=archiveClosedPaths(state.domains.life as LifeState,pathArchive,state.weekIndex);
+      if(closed.archive!==pathArchive){
+        state.domains={...state.domains,life:closed.state};
+        pathArchive=closed.archive;
+      }
+    }
+    const {entry,history}=seal(s,draft,phase,digest);
+    return deepFreeze({...s,steps:s.steps+1,state:draft.state,history,pathArchive,candidate:null,commits:[...s.commits,entry]});
   }
   return deepFreeze({...s,steps:s.steps+1,candidate:draft});
 }
@@ -706,11 +722,11 @@ export function project(s:Session,seatId:string):SeatView & {court:unknown;domai
   const seat=s.state.seats.find(a=>a.id===seatId);if(!seat)throw Error('NOT_AUTHORIZED');
   const cities=visibleCities(s.state,seat).filter(city=>!s.state.pendingAccess.includes(city.id));
   const units=visibleUnits(s.state,seat).filter(u=>!s.state.pendingAccess.includes(u.cityId));
-  return {seatId,weekIndex:s.state.weekIndex,domains:views(s.state,seat,s.rules.gameplay),court:courtView(s.state.court,seat),cities,units,remaining:s.state.remaining.find(x=>x.seatId===seatId)?.points??0};
+  return {seatId,weekIndex:s.state.weekIndex,domains:views(s.state,seat,s.rules.gameplay,s.pathArchive),court:courtView(s.state.court,seat),cities,units,remaining:s.state.remaining.find(x=>x.seatId===seatId)?.points??0};
 }
 export function projectEvents(s:Session,seatId:string,after=0){
   const seat=s.state.seats.find(a=>a.id===seatId);if(!seat)throw Error('NOT_AUTHORIZED');
-  return since(s.state.visibility,seat,after);
+  return since(s.history,seat,after);
 }
 // Normalize the entire stream for ID conflicts, but only append to the open window.
 function appendInputs(s:Session,orders:readonly Intent[],digest:Digest):Session{

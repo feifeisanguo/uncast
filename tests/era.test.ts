@@ -35,9 +35,9 @@ function open(path=':memory:',readOnly=false){const db=new SQLiteStore(path,read
 afterEach(()=>{for(const db of stores.splice(0))db.close();});
 
 test('PLUGIN-001: host pins the whole L3 declaration, never a runtime or self-asserted trust',()=>{
-  const clock={boundary:'CLOCK-001',implementation:'kernel.d4.9',unload:'never'} as const;
+  const clock={boundary:'CLOCK-001',implementation:'kernel.d4.10',unload:'never'} as const;
   expect(rules.boundaries).toEqual({'era-anchor':clock});
-  expect(rules.lock).toMatchObject({hostVersion:'1.9.0',boundaries:rules.boundaries});
+  expect(rules.lock).toMatchObject({hostVersion:'1.10.0',boundaries:rules.boundaries});
   expect(plain.boundaries).toEqual({});
   expect(plain.lock).not.toHaveProperty('boundaries');
   expect(compile([...rules.packs].reverse())).toEqual(rules);
@@ -46,7 +46,7 @@ test('PLUGIN-001: host pins the whole L3 declaration, never a runtime or self-as
     {capabilities:{read:[],propose:[]}},{modules:{boundary:{entry:'clock.json',runtime:'declarative'}}}]){
     expect(()=>revise('era-anchor',p=>Object.assign(p.manifest,patch))).toThrow();
   }
-  for(const patch of [{unload:'freeze'},{implementation:'foreign'},{implementation:'kernel.d4.6'},{implementation:'kernel.d4.7'},{implementation:'kernel.d4.8'},{boundary:'battle_resolve'},{exec:'run.js'}]){
+  for(const patch of [{unload:'freeze'},{implementation:'foreign'},{implementation:'kernel.d4.6'},{implementation:'kernel.d4.7'},{implementation:'kernel.d4.8'},{implementation:'kernel.d4.9'},{boundary:'battle_resolve'},{exec:'run.js'}]){
     expect(()=>revise('era-anchor',p=>{p.files['clock.json']={...clock,...patch};})).toThrow();
   }
   expect(()=>revise('harvest',p=>{p.manifest.state={tier:'L3'};})).toThrow();
@@ -191,7 +191,8 @@ test('G19: C6 storage failure publishes no month; retry preserves four weeks and
 });
 
 test('SAVE-001: abrupt interruption after input lock and ambiguous COMMIT; no second settlement',async()=>{
-  const raw=await script(),db=open();
+  const raw=await script('season'),db=open();
+  const expected=advanceBy(createWorld(raw,rules,digest),12,digest);
   let crash=false,disconnect=false,writes=0;
   const adapter:ArchiveStore={read:()=>db.read(),write(...args){
     if(crash&&args[1])throw Error('INTERRUPTED');
@@ -208,7 +209,12 @@ test('SAVE-001: abrupt interruption after input lock and ambiguous COMMIT; no se
   expect(()=>next.retry(parent)).toThrow('LOST_ACK');
   expect(next.commits).toHaveLength(0);
   const receipt=next.resend(parent);
+  expect(next.projectEvents('commander')).toEqual([]);
   expect(next.retry(parent)).toEqual(receipt);
+  const visible=expected.history.inboxes.find(i=>i.seatId==='commander')!.length;
+  expect(visible).toBeGreaterThan(0);
+  expect(next.projectEvents('commander')).toHaveLength(visible);
+  expect(next.projectEvents('commander')).toEqual(Archive.recover(db).projectEvents('commander'));
   expect(next.commits).toHaveLength(1);
   expect(writes).toBe(1);
   expect(Archive.recover(db).resend(parent)).toEqual(receipt);

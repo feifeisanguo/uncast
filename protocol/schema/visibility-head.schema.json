@@ -1,0 +1,24 @@
+{
+  "$schema":"https://json-schema.org/draft/2020-12/schema",
+  "title":"d4.10 committed visibility head (state.visibility)",
+  "$comment":"The authority rebuilds authorized pages at the original W6/C6 boundaries during restore. No raw pages or cursor supplied by a client are trusted.",
+  "type":"object",
+  "additionalProperties":false,
+  "required":["public","inboxes"],
+  "properties":{
+    "public":{"type":"object","required":["length"],"additionalProperties":false,"properties":{"length":{"$ref":"#/$defs/length"}}},
+    "inboxes":{"type":"array","items":{"$ref":"#/$defs/inbox"}}
+  },
+  "$defs":{
+    "length":{"type":"integer","minimum":0,"maximum":9007199254740991},
+    "ids":{"type":"array","uniqueItems":true,"items":{"type":"string","minLength":1}},
+    "inbox":{
+      "type":"object","additionalProperties":false,
+      "required":["seatId","characterId","factionId","cities","units","length"],
+      "properties":{
+        "seatId":{"type":"string","minLength":1},"characterId":{"type":"string"},"factionId":{"type":"string","minLength":1},
+        "cities":{"$ref":"#/$defs/ids"},"units":{"$ref":"#/$defs/ids"},"length":{"$ref":"#/$defs/length"}
+      }
+    }
+  }
+}

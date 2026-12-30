@@ -114,8 +114,8 @@ export function validateManifest(value:unknown):asserts value is PluginManifest 
   if(modules.boundary!==undefined || value.id==='era-anchor') {
     record(state,['tier']);
     // Reserved identity, exact host declaration. No other modules, grants or tags.
-    check(value.id==='era-anchor' && value.version==='1.4.0' && state.tier==='L3' &&
-      description==='登记 d4.9 固定结算时序，不可卸载，不提供执行器。' &&
+    check(value.id==='era-anchor' && value.version==='1.5.0' && state.tier==='L3' &&
+      description==='登记 d4.10 固定结算时序，不可卸载，不提供执行器。' &&
       entries.size===1 && (modules.boundary as {entry:string}|undefined)?.entry==='clock.json' &&
       [dependencies,provides,metadata,capabilities].every(v=>v===undefined),'UNRECOGNIZED_BOUNDARY');
   }else if(modules.counters!==undefined) {

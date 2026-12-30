@@ -2,6 +2,15 @@
 const encoder=new TextEncoder();
 export function compare(a:string,b:string):number {
   if(a===b)return 0;
+  // UTF-8 respects scalar order. Compare common BMP keys without allocating
+  // two byte arrays per sort comparison; preserve encoder semantics for surrogates.
+  const n=Math.min(a.length,b.length);
+  for(let i=0;i<n;i++){
+    const left=a.charCodeAt(i),right=b.charCodeAt(i);
+    if((left>=0xd800&&left<=0xdfff)||(right>=0xd800&&right<=0xdfff))break;
+    if(left!==right)return left-right;
+    if(i===n-1)return a.length-b.length;
+  }
   const x=encoder.encode(a),y=encoder.encode(b);
   for(let i=0;i<Math.min(x.length,y.length);i++)if(x[i]!==y[i])return x[i]!-y[i]!;
   return x.length-y.length;

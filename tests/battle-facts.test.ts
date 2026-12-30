@@ -56,7 +56,7 @@ test('BTL-015: 4+4 vs 4, only the second strike contributes; personal loss repor
   expect(losses(s)).toEqual([{unitId:'u00',amount:0},{unitId:'column',amount:1}]);
   expect(s.state.balances.people).toBe(12);
   expect(advance(replay(before),digest,'reverse').commits).toEqual(s.commits);
-  expect(replay(s).state.visibility).toEqual(s.state.visibility);
+  expect(replay(s).history).toEqual(s.history);
 });
 
 test('VIEW-001: same defender result conceals the number of attackers, observer and reconnect get no hidden seq',()=>{
@@ -64,7 +64,7 @@ test('VIEW-001: same defender result conceals the number of attackers, observer 
   expect(contributions(single)).toEqual([{unitId:'u00',round:1,contributed:true}]);
   expect(projectEvents(pair,'s')).toEqual(projectEvents(single,'s'));
   expect(projectEvents(pair,'watch')).toEqual(projectEvents(single,'watch'));
-  expect(pair.state.visibility.public).toEqual(single.state.visibility.public);
+  expect(pair.history.public).toEqual(single.history.public);
   expect(rows(pair,'watch').filter(r=>r.kind.startsWith('battle'))).toEqual([]);
   expect(canonical(projectEvents(pair,'s'))).not.toContain('u0');
   expect(canonical(projectEvents(pair,'n'))).not.toContain('column');
@@ -114,7 +114,7 @@ test('G35: 20×5 share ten effective hits; the one reply and defender total are 
   d.genesis.units.reverse();d.genesis.seats.reverse();d.rosters!.reverse();d.intents.reverse();
   const reversed=advanceBy(replay(run(d,10)),2,digest);
   expect(reversed.commits).toEqual(s.commits);
-  expect(reversed.state.visibility).toEqual(s.state.visibility);
+  expect(reversed.history).toEqual(s.history);
 });
 
 test('BTL-003: no credit for zero damage or a support slot skipped after the last defender fell',()=>{

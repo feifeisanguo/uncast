@@ -39,7 +39,7 @@ test('PLUGIN-001: seven explicit recipes, exact selection, independent L0 slots 
     expect({initiative,tactics}).toEqual(alternative?{
       initiative:{recon:1,terrainPrep:3,commandPrep:1},tactics:{command:60,techniques:[{...drill,commandCost:40,powerPermille:1500}]},
     }:defaults);
-    expect(rules.lock).toMatchObject({hostVersion:'1.9.0',gameplay:rules.gameplay,hooks:rules.hooks,bindings:rules.bindings});
+    expect(rules.lock).toMatchObject({hostVersion:'1.10.0',gameplay:rules.gameplay,hooks:rules.hooks,bindings:rules.bindings});
   }
   expect(sources.size).toBe(manifests.length);
   for(const rules of [standard,fieldcraft]) {

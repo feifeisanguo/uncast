@@ -21,7 +21,7 @@ test('PLUGIN-001: compiled counters are frozen, namespaced, normalized and locke
   const a=pack(),b=pack('other.journal');
   const r=compile(a,b);
   expect(initialPluginState(r)).toEqual({journal:{rounds:0,settled:0},'other.journal':{rounds:0,settled:0}});
-  expect(r.lock).toMatchObject({hostVersion:'1.9.0',counters:r.counters});
+  expect(r.lock).toMatchObject({hostVersion:'1.10.0',counters:r.counters});
   expect(r.manifestHash).toBe(digest(canonical(r.lock)));
   expect(Object.isFrozen(r.counters.journal![0])).toBe(true);
   a.manifest.state!.ownedFields!.reverse();

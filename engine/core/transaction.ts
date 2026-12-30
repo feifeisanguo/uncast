@@ -16,9 +16,17 @@ export type JournalEvent={phase:Phase;ledger:'material'|'authority'|'information
 export interface Commit {kind:'week'|'month'; period:number; prevHash:string; stateHash:string; inputHash:string; events:JournalEvent[]; weekRefs:string[]; hash:string}
 export interface Balance {food:number;gold:number;people:number}
 interface OutputPlan {cityId:string;grain:number[];gold:number[]}
+// Only binding, current grants and cursors belong in an active snapshot.
+export interface VisibilityHead {
+  public:{length:number};
+  inboxes:Omit<Visibility['inboxes'][number],'pages'>[];
+}
+export function visibilityHead(history:Visibility):VisibilityHead {
+  return {public:{length:history.public.length},inboxes:history.inboxes.map(({pages,...head})=>head)};
+}
 export interface Snapshot extends Genesis {
   mapVersion:number;accessVersion:number;passage:string[];
-  domains:States;aiMemory:States;visibility:Visibility;revoked:string[];pendingAccess:string[];
+  domains:States;aiMemory:States;visibility:VisibilityHead;revoked:string[];pendingAccess:string[];
   weekIndex:number; shipments:(Shipment & {ownerId:string;seatId:string})[]; plans:OutputPlan[]; balances:Balance;
   rosters:Roster[];
   controls:Control[];court:CourtState;pluginState:PluginState;

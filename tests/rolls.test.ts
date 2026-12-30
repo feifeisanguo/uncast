@@ -34,7 +34,7 @@ test('PLUGIN-001: weather adds only the private point to standard; other presets
   expect(rules.coefficients).toEqual(base.coefficients);
   expect(rules.hooks).toEqual(base.hooks);
   expect(initialPluginState(rules)).toEqual({});
-  expect(rules.lock).toMatchObject({hostVersion:'1.9.0',rolls:rules.rolls});
+  expect(rules.lock).toMatchObject({hostVersion:'1.10.0',rolls:rules.rolls});
   expect(rules.rolls).toHaveLength(1);
   expect(rules.rolls[0]).toMatchObject({id:'weather.weekly',owner:'weather-watch',version:'1.0.0',range:[0,3]});
   const schema=await Bun.file('protocol/schema/plugin.schema.json').json();

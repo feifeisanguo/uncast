@@ -121,7 +121,7 @@ function disclosure(incidentId:string,actorId:string,release:'private'|'C4',publ
 
 test('G33: private actor and original are invisible beside a real public merit; C4 release debits once',()=>{
   const a=disclosure('aaaSecret','south','private'),b=disclosure('zzzSecret','west','private');
-  const observed=(s:Session)=>[project(s,'local'),projectEvents(s,'local'),s.state.visibility.public];
+  const observed=(s:Session)=>[project(s,'local'),projectEvents(s,'local'),s.history.public];
   const first=run(a,19),other=run(b,19);
   expect(project(first,'commander').court).toMatchObject({evidence:[{actorId:'south'},{actorId:'west'}]});
   expect(log(other,'evidenceFrozen').map(e=>e.data)).toMatchObject([{actorId:'west',incidentId:'zzzSecret'},{actorId:'west',incidentId:'middleOriginal'}]);
@@ -157,7 +157,7 @@ test('G33: private actor and original are invisible beside a real public merit; 
   const beforeDebit=advanceBy(resume(announced),38,digest);
   const draft=beforeDebit.candidate!;
   const missing=draft.events.filter(e=>e.kind!=='credibilityBasis'||(e.data as Params).publicFactId!=='court.1');
-  expect(()=>capture(beforeDebit.state.visibility,draft.state,missing,'C6')).toThrow('MISSING_PUBLIC_BASIS');
+  expect(()=>capture(beforeDebit.history,draft.state,missing,'C6')).toThrow('MISSING_PUBLIC_BASIS');
   expect(stream(beforeDebit,'local').filter(e=>e.kind==='credibilityClosed')).toHaveLength(0);
   const settled=advanceBy(resume(beforeDebit),40,digest);
   const publicRows=stream(settled,'local');

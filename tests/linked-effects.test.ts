@@ -2,8 +2,8 @@ import {expect,test} from 'bun:test';
 import {canonical,deepFreeze} from '../engine/core/canonical.ts';
 import {advanceBy,createWorld} from '../engine/core/kernel.ts';
 import {runModules,type HostFrame} from '../engine/core/modules.ts';
-import {proposeLinkedEffect} from '../engine/ledgers/proposals.ts';
-import {postLinkedReceipts} from '../engine/ledgers/receipts.ts';
+import {proposeLinkedEffect,proposeTreatyEffects} from '../engine/ledgers/proposals.ts';
+import {postLinkedReceipts,settleTreatyReceipts} from '../engine/ledgers/receipts.ts';
 import type {PoliticsState} from '../engine/rules/politics.ts';
 import type {Action,Notice} from '../protocol/domain.ts';
 import type {Script} from '../protocol/model.ts';
@@ -28,6 +28,40 @@ function run(world:HostFrame,orders:Action[],phase:'W0'|'C2'='W0'){
   return runModules(world,{orders,phase,weekIndex:phase==='C2'?3:0,digest,states:{},events:[],lockedIds:[],besiegedIds:[],hungryIds:[]},
     {...initial.balances},'orders');
 }
+
+const penalty=(responsibilityId:string,amount:number,factionId='north')=>({source:'treaties',kind:'treatyPenalty',
+  ledger:'information' as const,data:{responsibilityId,amount,factionId}});
+
+test('DIP-007: detached C3 proposal binds the original liability, not the month or the quote',()=>{
+  const key=canonical(['season','north',canonical(['battle','raid'])]);
+  const raw=penalty(key,40),effects=proposeTreatyEffects([raw],'C3',3);
+  raw.data.amount=5;raw.data.factionId='south';
+  expect(JSON.parse(canonical(effects))).toEqual([{kind:'debitCredibility',businessKey:key,phase:'C3',
+    source:{domain:'treaties',ledger:'information',receiptKind:'treatyPenalty',weekIndex:3,factionId:'north',responsibilityId:key},
+    owner:{ledger:'information',account:'court',factionId:'north'},cost:{wal:0,assessed:40}}]);
+  const signals=[penalty(key,25),penalty('second',20),penalty(key,40),penalty('third',5)];
+  const paid=settleTreatyReceipts(initial.court,[],signals,'C3',3);
+  expect(paid.consumed).toEqual([key,'second','third']);
+  expect(paid.events).toEqual([penalty(key,40),penalty('second',10),penalty('third',0)]
+    .map(({data})=>({kind:'treatyDebit',ledger:'information',data})));
+  expect(settleTreatyReceipts(initial.court,paid.consumed,signals,'C3',7)).toEqual({state:initial.court,consumed:paid.consumed,events:[]});
+});
+
+test('DIP-007: wrong origin, timing, account, liability or payload aborts the batch without writes',()=>{
+  const state=deepFreeze(structuredClone(initial.court)),consumed=['old'];const before=canonical([state,consumed]);
+  const good=penalty('one',25),next=penalty('two',20);
+  const bad:(Notice & {source:string;phase?:string;weekIndex?:number})[]=[{...next,source:'intel'},{...next,ledger:'relationship'},
+    {...next,phase:'W5'},{...next,weekIndex:7},{...next,data:null},{...next,data:{...next.data,publicationEligible:false}},
+    penalty('',10),penalty('two',20,''),penalty('two',20,'absent'),penalty(canonical(['season','south','raid']),20),
+    ...[0,-1,1.5,Number.MAX_SAFE_INTEGER+1].map(n=>penalty('two',n))];
+  for(const row of bad)expect(()=>settleTreatyReceipts(state,consumed,[good,row],'C3',3)).toThrow('INVALID_TREATY_PENALTY');
+  for(const [phase,week] of [['W5',3],['C4',3],['C3',4],['C3',-1]] as const)
+    expect(()=>settleTreatyReceipts(state,consumed,[good],phase,week)).toThrow('INVALID_TREATY_PENALTY');
+  expect(()=>settleTreatyReceipts(state,consumed,[good,penalty('one',40,'south')],'C3',3)).toThrow('CONFLICTING_LIABILITY');
+  const proof={...good,kind:'responsibilityEstablished',data:{publicationEligible:false}};
+  expect(settleTreatyReceipts(state,consumed,[proof],'W5',1)).toEqual({state,consumed,events:[]});
+  expect(canonical([state,consumed])).toBe(before);
+});
 
 test('INF-006: a detached JSON proposal binds issuer, receipt, window, owner and price without posting',()=>{
   const world=deepFreeze(structuredClone(initial)),before=canonical(world);

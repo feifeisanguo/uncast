@@ -1,4 +1,4 @@
-# Draft 4.6–4.9 · 非界面规则与黄金样例独立核对
+# Draft 4.6–4.10 · 非界面规则与黄金样例独立核对
 
 清单逐项对齐[规则总表](../rules/00-overview.md)的 **117 条定义**与[黄金表](golden-cases.md)的 **44 个向量**。这是清点分母，不是通过数。根目录运行 `bun scripts/coverage.ts` 查索引，`--operators` 运行内核启动前的探针，`--probe` 运行全部直接断言。预期来自规格，不由首次输出定标。
 
@@ -240,7 +240,7 @@
 | G13 | WAR-007 | 集成 | tests/war.test.ts:167、tests/season.test.ts:70 | 同城双成功只开内应一次；W5生成一条军管随周提交，C1一次 |
 | G14 | WAR-008 | 算子 | tests/domain.test.ts:129 | 传补差零逃4余96；非跨阶段 |
 | G15 | INF-005 | 集成 | tests/disclosure.test.ts:44 | 匿名损失30；未给归因的真实主谋与第三者均不能指名，无定向扣分 |
-| G16 | DIP-007、INF-010 | 领域 | tests/court.test.ts:97、tests/court.test.ts:112、tests/court.test.ts:129、tests/treaties.test.ts:105 | 重复原件和调查仅结一次；私证免罚，C4首准下月一次 |
+| G16 | DIP-007、INF-010 | 领域 | tests/court.test.ts:98、tests/court.test.ts:113、tests/court.test.ts:130、tests/treaties.test.ts:105 | 重复原件和调查仅结一次；私证免罚，C4首准下月一次 |
 | G17 | INF-002 | 领域 | tests/intel.test.ts:42 | 声名50识人半宽15至6，周8访、11拒、12可再访 |
 | G18 | INF-007 | 领域 | tests/intel.test.ts:102 | 低随机C/A/B取ABC六轮再AB，三原件、无掷点事件 |
 | G19 | SAVE-001 | 集成 | tests/era.test.ts:135、tests/era.test.ts:162 | 第四周插件W5失败保留三周，C6存储失败保留四周，旧视图不变 |

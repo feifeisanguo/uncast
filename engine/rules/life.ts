@@ -32,7 +32,7 @@ function pathRules(ctx:Context):Paths {
 }
 const origins = specs.origin.fields.originId;
 const byId = (a:{id:string},b:{id:string})=>compare(a.id,b.id);
-const add = (xs:string[],x:string)=>{ if(!xs.includes(x)) xs.push(x); };
+const add = (xs:string[],x:string)=>xs.includes(x)?xs:[...xs,x];
 const month = (week:number)=>Math.floor(week/4);
 const season = (week:number)=>Math.floor(week/12);
 const emit = (events:Notice[],ledger:Notice['ledger'],kind:string,data:unknown)=>events.push({ledger,kind,data});
@@ -95,6 +95,19 @@ function init(world:Frame):LifeState {
   return {lives,holdings:[],moves:[],deaths:[],claims:[],observers:[],appointments:[],outcomes:[],world:null,dominant:null,
     cityIds:world.cities.map(c=>c.id).sort(compare),deadlineMonth:36,receipts:[],credits:[],lastFed:-1,lastAttrition:-1,lastClose:-1};
 }
+// One leaf owns its root, not the previous rows (which can also belong to a
+// sibling candidate). Split the table on first write; replace nested values.
+function draftLife(previous:LifeState) {
+  const s={...previous};
+  function edit(l:Life,index=s.lives.indexOf(l)):Life {
+    if(index<0||s.lives[index]!==l) throw Error('STALE_LIFE_ROW');
+    if(s.lives===previous.lives) s.lives=s.lives.slice();
+    if(l===previous.lives[index]) s.lives[index]={...l};
+    return s.lives[index]!;
+  }
+  return {s,edit};
+}
+type EditLife=ReturnType<typeof draftLife>['edit'];
 const person = (s:LifeState,id:string|undefined)=>s.lives.find(l=>l.id===id);
 const alive = (l:Life)=>!l.deathEventId&&!l.suspended;
 const seatOf = (world:Frame,id:string)=>world.seats.find(x=>x.characterId===id);
@@ -104,8 +117,8 @@ function openLife(l:Life,originId:string,{cards}:Paths,events:Notice[]) {
   if(!l.preset.length) l.preset=[cards.find(c=>c.path==='virtue')!.id];
   l.originId=originId;
   // Closed content table: no arbitrary effects, stats, offices, resources or budget grants.
-  l.flags.push(`origin.${originId}`);
-  l.relicIds.push(`token.${l.id}`);
+  l.flags=[...l.flags,`origin.${originId}`];
+  l.relicIds=[...l.relicIds,`token.${l.id}`];
   emit(events,'relationship','lifeOpened',{characterId:l.id,originId,flags:[...l.flags],paths:cards.map(c=>c.path),relicIds:[...l.relicIds]});
 }
 
@@ -141,10 +154,19 @@ function eligible(l:Life,seasonId:number,{cards:deck,base,perFact,factCap,flagBo
   }
   return cards;
 }
-function offerPaths(l:Life,seatId:string,ctx:Context,events:Notice[],rules:Paths):Offer|null {
+function offerPaths(l:Life,seatId:string,ctx:Context,events:Notice[],rules:Paths,edit:EditLife,row?:number) {
   const seasonId=season(ctx.weekIndex);
-  const old=l.offers.find(x=>x.seasonId===seasonId);
-  if(old) return old.seatId===seatId?old:null;
+  const index=l.offers.findIndex(x=>x.seasonId===seasonId);
+  const old=l.offers[index];
+  if(old) {
+    if(old.seatId!==seatId||old.settled) return null;
+    // A prior leaf may have locked an answer. Only answer and settled are
+    // replaced; never edit the retained preview, preset, rolls or reply.
+    const offer={...old};
+    const owner=edit(l,row);
+    owner.offers=l.offers.with(index,offer);
+    return {l:owner,offer};
+  }
   if(!alive(l)||!l.originId||ctx.weekIndex%12!==11) return null;
   const offerId=`path.${seasonId}.${l.id}`,rolls:number[]=[];
   const cards=sampleCards(eligible(l,seasonId,rules),ctx.world.randomProfile,(index,total)=>{
@@ -167,10 +189,11 @@ function offerPaths(l:Life,seatId:string,ctx:Context,events:Notice[],rules:Paths
   const deadline=cutoff?(cutoff.data as {sequence:number}).sequence:Number.MAX_SAFE_INTEGER;
   const offer:Offer={seasonId,seatId,characterId:l.id,offerId,cards,preset:[...l.preset],rolls,deadline,
     deckIndex:l.deckIndex,answer:null,settled:false};
-  l.deckIndex+=cards.length;l.offers.push(offer);
+  const owner=edit(l,row);
+  owner.deckIndex+=cards.length;owner.offers=[...l.offers,offer];
   emit(events,'relationship','pathsOffered',{offerId,seatId,characterId:l.id,cardIds:cards.map(c=>c.id),
-    options:cards.map(({id,options,requires})=>({id,options,requires,cost:0})),deadline});
-  return offer;
+    options:cards.map(({id,options,requires})=>({id,options:[...options],requires:[...requires],cost:0})),deadline});
+  return {l:owner,offer};
 }
 function lock(offer:Offer,reply:Reply) {
   if(offer.settled||offer.answer||reply.sequence>=offer.deadline) return false;
@@ -183,15 +206,15 @@ export function defaultReply(offer:Pick<Offer,'cards'|'preset'|'deadline'>):Repl
   const card=offer.preset.map(id=>offer.cards.find(c=>c.id===id&&legal(c))).find(Boolean)??offer.cards[0]!;
   return legal(card)?{intentId:'deadline',sequence:offer.deadline,cardId:card.id,optionId:card.defaultId!}:null;
 }
-function closePaths(s:LifeState,ctx:Context,events:Notice[]) {
+function closePaths(s:LifeState,ctx:Context,events:Notice[],edit:EditLife) {
   if(ctx.weekIndex%12!==11) return;
   const rules=pathRules(ctx);
   const windows:{l:Life;offer:Offer}[]=[];
-  for(const l of s.lives) {
-    const seat=seatOf(ctx.world,l.id);
-    if(!seat||!alive(l)) continue;
-    const offer=offerPaths(l,seat.id,ctx,events,rules);
-    if(offer&&!offer.settled) windows.push({l,offer});
+  for(const [index,row] of s.lives.entries()) {
+    const seat=seatOf(ctx.world,row.id);
+    if(!seat||!alive(row)) continue;
+    const window=offerPaths(row,seat.id,ctx,events,rules,edit,index);
+    if(window) windows.push(window);
   }
   for(const {offer} of windows) {
     const {seatId,offerId}=offer;
@@ -217,13 +240,14 @@ function closePaths(s:LifeState,ctx:Context,events:Notice[]) {
     if(preview.path!=='fusion') {
       const card=rules.cards.find(c=>c.id===cardId&&c.path===preview.path);
       if(!card) throw Error('INVALID_PATH_CHOICE');
-      pathRank=++l.ranks[card.path];add(l.flags,card.flag);
-      if(pathRank===4) add(l.titles,card.title);
+      pathRank=l.ranks[card.path]+1;
+      l.ranks={...l.ranks,[card.path]:pathRank};l.flags=add(l.flags,card.flag);
+      if(pathRank===4) l.titles=add(l.titles,card.title);
       l.titleBonusPermille=Math.min(150,l.titles.length*50);
       emit(events,'relationship','pathAdvanced',{characterId,pathId:card.path,rank:pathRank,titleId:pathRank===4?card.title:null,flags:[...l.flags]});
     } else {
       if(cardId!==fusionId) throw Error('INVALID_PATH_CHOICE');
-      add(l.flags,fusionFlag);add(l.clues,'publicRelief');
+      l.flags=add(l.flags,fusionFlag);l.clues=add(l.clues,'publicRelief');
       emit(events,'information','reliefClue',{seatId,characterId,cityId:l.cityId,clueId:'publicRelief'});
     }
     emit(events,'relationship','pathChosen',{characterId,offerId,seatId,seasonIndex:offer.seasonId,cardId,optionId,flags:[...l.flags],pathRank});
@@ -243,24 +267,26 @@ function observe(seat:Seat,world:Frame) {
   const wallet=world.remaining.find(r=>r.seatId===seat.id);
   if(wallet) wallet.points=0;
 }
-function settleDeaths(s:LifeState,ctx:Context,events:Notice[]) {
+function settleDeaths(s:LifeState,ctx:Context,events:Notice[],edit:EditLife) {
   const {world,weekIndex}=ctx;
   const dying=new Set(s.deaths.map(d=>d.characterId));
   for(const {characterId,deathEventId} of [...s.deaths].sort((a,b)=>compare(a.characterId,b.characterId))) {
-    const l=person(s,characterId),seat=seatOf(world,characterId);
-    if(!seat||!l||!alive(l)) continue;
+    const row=person(s,characterId),seat=seatOf(world,characterId);
+    if(!seat||!row||!alive(row)) continue;
+    const l=edit(row);
     const {role,factionId}=seat;
     l.deathEventId=deathEventId;personal(l,events);
     const gift=l.bequest,target=person(s,gift?.heirId);
-    const heir=target&&alive(target)&&!dying.has(target.id)?target:null;
+    const heir=target&&alive(target)&&!dying.has(target.id)?edit(target):null;
     const relicIds:string[]=[],inheritedFlags:string[]=[];
     if(heir&&gift) {
       heir.fame=Number((400n*BigInt(l.fame)+500n)/1000n)+heir.familyFame;
       if(gift.relicId&&l.relicIds.includes(gift.relicId)) {
-        l.relicIds.splice(l.relicIds.indexOf(gift.relicId),1);add(heir.relicIds,gift.relicId);relicIds.push(gift.relicId);
+        l.relicIds=l.relicIds.toSpliced(l.relicIds.indexOf(gift.relicId),1);
+        heir.relicIds=add(heir.relicIds,gift.relicId);relicIds.push(gift.relicId);
       }
       if(gift.flagId&&l.flags.includes(gift.flagId)&&pathRules(ctx).cards.some(c=>c.flag===gift.flagId)) {
-        add(heir.flags,gift.flagId);inheritedFlags.push(gift.flagId);
+        heir.flags=add(heir.flags,gift.flagId);inheritedFlags.push(gift.flagId);
       }
     }
     const heirId=heir?.id??null;
@@ -297,8 +323,9 @@ function available(s:LifeState,world:Frame,seatId:string,id:string) {
 }
 function changeSeats(s:LifeState,ctx:Context,events:Notice[]) {
   const {world,weekIndex}=ctx;
+  if(!s.claims.length&&!s.appointments.length) return;
   const entrusted=(seatId:string,id:string)=>Number(s.observers.some(o=>o.seatId===seatId&&o.heirId===id));
-  for(const {seatId,characterId} of s.claims.sort((a,b)=>compare(a.characterId,b.characterId)||
+  for(const {seatId,characterId} of s.claims.toSorted((a,b)=>compare(a.characterId,b.characterId)||
     entrusted(b.seatId,b.characterId)-entrusted(a.seatId,a.characterId)||compare(a.seatId,b.seatId))) {
     const seat=world.seats.find(x=>x.id===seatId),other=seatOf(world,characterId);
     if(!seat||seat.characterId||!other||!available(s,world,seatId,characterId)) continue;
@@ -325,15 +352,21 @@ function changeSeats(s:LifeState,ctx:Context,events:Notice[]) {
 
 // Only confirmed ledger entries carry source IDs. Merit belongs to ROLE-007:
 // consume its posted balance, never award anything for a rumour or a life card.
-function facts(s:LifeState,ctx:Context) {
-  const {suspended}=ctx.states;
-  if(suspended) for(const l of s.lives) {
-    const seat=seatOf(ctx.world,l.id);
-    l.suspended=!!seat&&suspended(seat.id,l.id);
+function facts(s:LifeState,ctx:Context,edit:EditLife) {
+  const {suspended}=ctx.states,credits=s.credits;
+  if(suspended) {
+    // Resolve the current binding on every leaf, including non-actors and
+    // characters that lost their seat. Notices below still take precedence.
+    const seats=new Map<string,Seat>();
+    for(const seat of ctx.world.seats) if(seat.characterId!==undefined&&!seats.has(seat.characterId)) seats.set(seat.characterId,seat);
+    for(const [index,l] of s.lives.entries()) {
+      const seat=seats.get(l.id),next=!!seat&&suspended(seat.id,l.id);
+      if(l.suspended!==next) edit(l,index).suspended=next;
+    }
   }
   const record=(l:Life,path:Path,sourceEventId:string)=>{
     if(!l.facts.some(f=>f.sourceEventId===sourceEventId&&f.path===path)) {
-      l.facts.push({seasonId:season(ctx.weekIndex),path,sourceEventId});
+      edit(l).facts=[...l.facts,{seasonId:season(ctx.weekIndex),path,sourceEventId}];
     }
   };
   for(const {kind,ledger,data} of ctx.events) {
@@ -348,16 +381,19 @@ function facts(s:LifeState,ctx:Context) {
       if(participant&&alive(participant)) record(participant,'martial',String(d.battleId));
     }
     if(typeof d?.characterId!=='string') continue;
-    const l=person(s,d.characterId);
+    let l=person(s,d.characterId);
     if(!l||l.deathEventId) continue;
-    if(kind==='lifeSuspensionChanged'&&ledger==='authority'&&typeof d.suspended==='boolean') l.suspended=d.suspended;
+    if(kind==='lifeSuspensionChanged'&&ledger==='authority'&&typeof d.suspended==='boolean'&&l.suspended!==d.suspended) {
+      l=edit(l);l.suspended=d.suspended;
+    }
     if(typeof d.sourceEventId!=='string') continue;
     if(ctx.phase==='C4'&&kind==='meritPosted'&&ledger==='authority'&&typeof d.meritKind==='string'&&Number.isSafeInteger(d.politicalMerit)) {
       const key=canonical([l.id,d.sourceEventId,d.meritKind,d.revisionId??null]);
       if(s.credits.includes(key)) continue;
-      s.credits.push(key);l.politicalMerit=d.politicalMerit as number;
+      if(s.credits===credits) s.credits=credits.slice();
+      s.credits.push(key);l=edit(l);l.politicalMerit=d.politicalMerit as number;
       if(d.meritKind==='cityDefended') {
-        if((d.delta as number)>0) add(l.defenses,d.sourceEventId);
+        if((d.delta as number)>0) l.defenses=add(l.defenses,d.sourceEventId);
         else if((d.delta as number)<0) l.defenses=l.defenses.filter(x=>x!==d.sourceEventId);
       }
     }
@@ -366,7 +402,7 @@ function facts(s:LifeState,ctx:Context) {
     }
   }
 }
-function goals(s:LifeState,ctx:Context,events:Notice[]) {
+function goals(s:LifeState,ctx:Context,events:Notice[],edit:EditLife) {
   const monthId=month(ctx.weekIndex)+1;
   if(!s.cityIds.length||!s.deadlineMonth||s.world&&(s.world.monthId>=monthId||s.world.status!=='continuing')) return;
   const counts=new Map<string,number>();
@@ -382,7 +418,8 @@ function goals(s:LifeState,ctx:Context,events:Notice[]) {
   s.world={monthId,status,leaders};
   emit(events,'authority','worldOutcome',{...s.world});
   if(status==='continuing') return;
-  for(const l of s.lives) personal(l,events);
+  for(const [index,l] of s.lives.entries()) if(l.achieved===null) personal(edit(l,index),events);
+  s.outcomes=s.outcomes.slice();
   const scores=ctx.states.credibility??[];
   const ids=new Set([...counts.keys(),...scores.map(c=>c.factionId)]);
   ids.delete(neutral);
@@ -425,8 +462,9 @@ function independent(s:LifeState,l:Life,ctx:Context,i:Action,out:Result<LifeStat
       if(!local||!Number.isSafeInteger(batches)||batches<1||n+(army?.unit.troopCount??0)+(army?.unit.routed??0)>300||
         (city.populationPersons??0)<n||l.gold<30*batches||!funded(n+(army?.unit.troopCount??0))) return 'recruitUnavailable';
       cost=30*batches;
-      const a=l.army??={unit:{id:unitId,rationLineId:unitId,cityId,ownerId:freeId(l),troopCount:0,morale:50,deserted:0,routed:0},
+      const a:PrivateArmy=army?structuredClone(army):{unit:{id:unitId,rationLineId:unitId,cityId,ownerId:freeId(l),troopCount:0,morale:50,deserted:0,routed:0},
         roster:{unitId,troopType:'spear',dead:0,cohorts:[]},hungry:false};
+      l.army=a;
       const count=a.unit.troopCount+n;
       a.unit.morale=Math.floor((a.unit.troopCount*a.unit.morale+50*n+Math.floor(count/2))/count);
       a.unit.troopCount=count;
@@ -442,11 +480,12 @@ function independent(s:LifeState,l:Life,ctx:Context,i:Action,out:Result<LifeStat
     case 'occupy':
       if(!army||!fielded(l)||!funded(army.unit.troopCount)||!world.roads.some(r=>r.open&&r.cost===1&&
         ((r.from===l.cityId&&r.to===cityId)||(r.to===l.cityId&&r.from===cityId)))) return 'marchUnavailable';
-      s.moves.push({characterId:l.id,cityId});break;
+      s.moves=[...s.moves,{characterId:l.id,cityId}];break;
     case 'found':
       if(!holding||holding.interimHolderId!==l.id||holding.contested||holding.retained===null||holding.retained>=weekIndex||
         holding.petition||!canFound(s,ctx,l,cityId)) return 'foundingUnavailable';
-      holding.petition={seatId:i.seatId,intentId:i.intentId,weekIndex,since:holding.since};break;
+      s.holdings=s.holdings.with(s.holdings.indexOf(holding),{...holding,
+        petition:{seatId:i.seatId,intentId:i.intentId,weekIndex,since:holding.since}});break;
     default:return 'outOfScope';
   }
   l.gold-=cost;
@@ -456,7 +495,8 @@ function independent(s:LifeState,l:Life,ctx:Context,i:Action,out:Result<LifeStat
   }
   emit(out.events,'authority','independentOrdered',{seatId:i.seatId,intentId:i.intentId,kind:i.action,targetId:cityId});
 }
-function arrive(s:LifeState,ctx:Context,events:Notice[]) {
+function arrive(s:LifeState,ctx:Context,events:Notice[],edit:EditLife) {
+  if(!s.moves.length) return;
   // Snapshot before moving the first army. Two arrivals at an empty site both
   // have legal provenance; neither wins by priority or by receiving order.
   const admitted=s.moves.filter(m=>unowned(ctx.world,m.cityId)&&!garrison(ctx.world,m.cityId)&&
@@ -466,32 +506,35 @@ function arrive(s:LifeState,ctx:Context,events:Notice[]) {
     if(!admitted.includes(m)||!fielded(l)||!alive(l)||!freelance(ctx.world,l)) {
       emit(events,'authority','privateContact',{characterId:l.id,cityId:m.cityId});continue;
     }
-    l.entryId=l.cityId=l.army!.unit.cityId=m.cityId;
+    const moved=edit(l);
+    moved.entryId=moved.cityId=m.cityId;
+    moved.army={...l.army!,unit:{...l.army!.unit,cityId:m.cityId}};
     seatOf(ctx.world,l.id)!.cityId=m.cityId;
     emit(events,'authority','privateArrived',{characterId:l.id,cityId:m.cityId});
   }
   s.moves=[];
 }
-function supply(s:LifeState,ctx:Context,out:Result<LifeState>) {
+function supply(s:LifeState,ctx:Context,out:Result<LifeState>,edit:EditLife) {
   if(s.lastFed===ctx.weekIndex) return;
   s.lastFed=ctx.weekIndex;
   let total=0;
   for(const l of s.lives) if(l.army&&!l.deathEventId) {
     const bill=feed([l.army.unit],l.food,rates(ctx).grain);
-    l.army.hungry=bill.paid<bill.need;
-    l.food-=bill.paid;total+=bill.paid;
+    const fed=edit(l);
+    fed.army={...l.army,hungry:bill.paid<bill.need};
+    fed.food-=bill.paid;total+=bill.paid;
     emit(out.events,'material','privateFed',{characterId:l.id,...bill});
   }
   if(total) out.delta={food:-total};
 }
-function reconcile(s:LifeState,ctx:Context,events:Notice[]) {
+function reconcile(s:LifeState,ctx:Context,events:Notice[],edit:EditLife) {
   const {world,weekIndex}=ctx;
   if(ctx.phase==='W5'&&s.lastAttrition!==weekIndex) {
     const rate=rates(ctx);s.lastAttrition=weekIndex;
     for(const l of s.lives) if(l.army?.hungry&&!l.deathEventId) {
       const a=l.army,bill=feed([a.unit],0,rate.grain);
       const after=attrition([a.unit],bill,ctx.besiegedIds.includes(a.unit.cityId),rate.desertion,rate.hunger)[0]!;
-      a.roster=applyAttritionToRoster(a.unit,after,a.roster);a.unit=after;
+      edit(l).army={...a,roster:applyAttritionToRoster(a.unit,after,a.roster),unit:after};
     }
   }
   const next:Holding[]=[];
@@ -502,7 +545,7 @@ function reconcile(s:LifeState,ctx:Context,events:Notice[]) {
     const contested=neutralCity&&here.length>0&&(here.length>1||garrison(world,cityId)||ctx.besiegedIds.includes(cityId)||
       ctx.events.some(e=>e.kind==='cityContested'&&e.ledger==='authority'&&(e.data as {cityId:string})?.cityId===cityId));
     const interimHolderId=neutralCity&&!contested&&here.length===1?here[0]!.id:null;
-    if(!neutralCity) for(const l of here) l.entryId=null;
+    if(!neutralCity) for(const l of here) edit(l).entryId=null;
     if((prev?.interimHolderId??null)===interimHolderId&&(prev?.contested??false)===contested) {
       if(prev) next.push(prev);continue;
     }
@@ -512,13 +555,14 @@ function reconcile(s:LifeState,ctx:Context,events:Notice[]) {
   }
   s.holdings=next;
 }
-function settleHoldings(s:LifeState,ctx:Context,events:Notice[]) {
+function settleHoldings(s:LifeState,ctx:Context,events:Notice[],edit:EditLife) {
   const {world,weekIndex}=ctx;
-  reconcile(s,ctx,events);
-  for(const h of s.holdings) {
+  reconcile(s,ctx,events,edit);
+  for(const [index,row] of s.holdings.entries()) {
+    if(!row.interimHolderId) continue;
+    const h=s.holdings[index]={...row};
     const {cityId,petition}=h;
-    if(!h.interimHolderId) continue;
-    const l=person(s,h.interimHolderId)!,seat=seatOf(world,l.id)!;
+    const l=person(s,row.interimHolderId)!,seat=seatOf(world,l.id)!;
     h.petition=null;
     if(!petition||h.retained===null||petition.since!==h.since||petition.seatId!==seat.id||month(petition.weekIndex)!==month(weekIndex)||
       petition.weekIndex<=h.retained||!canFound(s,ctx,l,cityId)) {
@@ -528,13 +572,14 @@ function settleHoldings(s:LifeState,ctx:Context,events:Notice[]) {
     }
     const factionId=`@realm:${cityId}:${weekIndex}`;
     const city=world.cities.find(c=>c.id===cityId)!,control=world.controls.find(c=>c.cityId===cityId)!;
-    const {unit,roster}=l.army!;
+    const {unit,roster}=structuredClone(l.army!);
     verifyRoster(unit,roster);
     if(world.units.some(u=>u.id===unit.id)||world.cities.some(c=>c.ownerId===factionId)) throw Error('foundingConflict');
     control.legalOwnerId=control.administrationId=control.militaryControlId=city.ownerId=factionId;
     city.capitalId=cityId;
     unit.ownerId=factionId;world.units.push(unit);world.rosters.push(roster);
-    l.army=null;l.independent=false;l.entryId=null;l.foundedId=factionId;
+    const founder=edit(l);
+    founder.army=null;founder.independent=false;founder.entryId=null;founder.foundedId=factionId;
     s.appointments.push({characterId:l.id,role:'ruler',cityId,factionId,weekIndex:weekIndex+1});
     emit(events,'material','privateTransferred',{characterId:l.id,unitId:unit.id,factionId,persons:unit.troopCount});
     emit(events,'authority','factionFounded',{characterId:l.id,cityId,factionId,weekIndex});
@@ -542,14 +587,14 @@ function settleHoldings(s:LifeState,ctx:Context,events:Notice[]) {
   }
   s.holdings=s.holdings.filter(h=>unowned(world,h.cityId));
 }
-function issue(s:LifeState,ctx:Context,i:Action,out:Result<LifeState>):string|undefined {
+function issue(s:LifeState,ctx:Context,i:Action,out:Result<LifeState>,edit:EditLife):string|undefined {
   const {actor,world,weekIndex}=ctx,a=i.args;
   if(!actor||actor.id!==i.seatId||!world.seats.some(x=>x.id===actor.id&&x.characterId===actor.characterId&&x.factionId===actor.factionId)||
     i.domain!=='life'||i.weekIndex!==weekIndex||!Object.hasOwn(specs,i.action)||specs[i.action as keyof typeof specs].phase!==ctx.phase) return 'outOfScope';
   if(i.action==='resume') {
     const characterId=String(a.characterId);
     if(actor.characterId||!available(s,world,actor.id,characterId)||s.claims.some(c=>c.seatId===actor.id)) return 'unavailable';
-    s.claims.push({seatId:actor.id,characterId});return;
+    s.claims=[...s.claims,{seatId:actor.id,characterId}];return;
   }
   const l=person(s,actor.characterId);
   if(!l||!alive(l)) return 'outOfScope';
@@ -558,30 +603,30 @@ function issue(s:LifeState,ctx:Context,i:Action,out:Result<LifeState>):string|un
       const id=String(a.originId);
       if(!origins.includes(id)) return 'lifeEffectForbidden';
       if(l.originId&&l.originId!==id) return 'originLocked';
-      openLife(l,id,pathRules(ctx),out.events);return;
+      openLife(edit(l),id,pathRules(ctx),out.events);return;
     }
     case 'interest': {
       const weights={honor:Number(a.honor),home:Number(a.home),gain:Number(a.gain)},requestId=String(a.requestId),monthId=month(weekIndex);
       if(Object.values(weights).some(v=>!Number.isSafeInteger(v)||v<0)||weights.honor+weights.home+weights.gain!==10) return 'invalidMotive';
       if(l.interests.some(x=>x.monthId===monthId&&x.requestId===requestId)) return 'requestLocked';
       const ranking=weighInterest(weights,alternatives);
-      l.interests.push({monthId,requestId,seatId:i.seatId,ranking});
+      edit(l).interests=[...l.interests,{monthId,requestId,seatId:i.seatId,ranking}];
       emit(out.events,'information','interestRanked',{requestId,seatId:i.seatId,choiceIds:ranking.map(x=>x.choiceId),reasons:ranking});return;
     }
     case 'bequeath': {
       const heir=person(s,String(a.heirId));
       if(!heir||heir===l||!alive(heir)||!seatOf(world,heir.id)||a.relicId&&!l.relicIds.includes(String(a.relicId))||
         a.flagId&&(!l.flags.includes(String(a.flagId))||!pathRules(ctx).cards.some(c=>c.flag===a.flagId))) return 'unavailable';
-      l.bequest={heirId:heir.id,relicId:a.relicId?String(a.relicId):null,flagId:a.flagId?String(a.flagId):null};return;
+      edit(l).bequest={heirId:heir.id,relicId:a.relicId?String(a.relicId):null,flagId:a.flagId?String(a.flagId):null};return;
     }
     case 'trialDeath':
       // Deliberately no target field, no rumour/campaign result as a substitute.
       if(a.confirm!==true||Object.keys(a).length!==1||i.batchId||actor.controller==='ai'||s.deaths.some(d=>d.characterId===l.id)) return 'outOfScope';
-      s.deaths.push({characterId:l.id,deathEventId:i.intentId});return;
-    case 'preset':l.preset=[a.first,a.second,a.third].filter((v):v is string=>typeof v==='string');return;
+      s.deaths=[...s.deaths,{characterId:l.id,deathEventId:i.intentId}];return;
+    case 'preset':edit(l).preset=[a.first,a.second,a.third].filter((v):v is string=>typeof v==='string');return;
     case 'choose': {
       if(i.batchId||weekIndex%12!==11) return 'invalidChoice';
-      const offer=offerPaths(l,actor.id,ctx,out.events,pathRules(ctx));
+      const offer=offerPaths(l,actor.id,ctx,out.events,pathRules(ctx),edit)?.offer;
       if(!offer||a.offerId!==undefined&&a.offerId!==offer.offerId) return 'invalidChoice';
       const card=offer.cards.find(c=>c.id===a.cardId);
       const earlier=ctx.orders.some(j=>j.kind==='choose'&&j.seatId===actor.id&&j.weekIndex===weekIndex&&priority(j,i)<0&&
@@ -589,27 +634,27 @@ function issue(s:LifeState,ctx:Context,i:Action,out:Result<LifeState>):string|un
       if(earlier||!card||!lock(offer,{intentId:i.intentId,sequence:i.sequence,cardId:card.id,optionId:String(a.optionId??card.options[0])})) return 'invalidChoice';
       return;
     }
-    default:return independent(s,l,ctx,i,out);
+    default:return independent(s,edit(l),ctx,i,out);
   }
 }
 function apply(previous:LifeState,ctx:Context,i:Action|null):Result<LifeState> {
-  const s=structuredClone(previous),events:Notice[]=[],out:Result<LifeState>={state:s,events};
-  facts(s,ctx);
+  const {s,edit}=draftLife(previous),events:Notice[]=[],out:Result<LifeState>={state:s,events};
+  facts(s,ctx,edit);
   if(i) {
     const prior=previous.receipts.find(r=>r.seatId===i.seatId&&r.intentId===i.intentId);
     if(prior&&ctx.actor?.id===i.seatId) return prior.payload===canonical(i)?{state:previous,events:[]}: {state:previous,events:[],reject:'ID_CONFLICT'};
-    const reject=issue(s,ctx,i,out);
+    const reject=issue(s,ctx,i,out,edit);
     if(reject) return {state:previous,events:[],reject};
-    s.receipts.push({seatId:i.seatId,intentId:i.intentId,payload:canonical(i)});
+    s.receipts=[...s.receipts,{seatId:i.seatId,intentId:i.intentId,payload:canonical(i)}];
     return out;
   }
   switch(ctx.phase) {
     case 'M0': {
       const rules=pathRules(ctx);
-      for(const l of s.lives) {
+      for(const [index,l] of s.lives.entries()) {
         const seat=seatOf(ctx.world,l.id);
         if(!seat||l.deathEventId) continue;
-        openLife(l,seat.role==='minister'||seat.role==='governor'?'scribe':'watch',rules,events);
+        if(!l.originId) openLife(edit(l,index),seat.role==='minister'||seat.role==='governor'?'scribe':'watch',rules,events);
         if(l.independent&&seat.factionId===neutral) {
           seat.factionId=freeId(l);seat.weeklyActionLimit=Math.max(2,Math.min(4,seat.weeklyActionLimit));
         }
@@ -617,20 +662,42 @@ function apply(previous:LifeState,ctx:Context,i:Action|null):Result<LifeState> {
       break;
     }
     case 'W0':changeSeats(s,ctx,events);break;
-    case 'W1':arrive(s,ctx,events);break;
-    case 'W2':supply(s,ctx,out);break;
-    case 'W5':reconcile(s,ctx,events);break;
+    case 'W1':arrive(s,ctx,events,edit);break;
+    case 'W2':supply(s,ctx,out,edit);break;
+    case 'W5':reconcile(s,ctx,events,edit);break;
     case 'C1':
       if(s.lastClose!==ctx.weekIndex) {
-        settleDeaths(s,ctx,events);settleHoldings(s,ctx,events);s.lastClose=ctx.weekIndex;
+        s.appointments=s.appointments.slice();s.observers=s.observers.slice();
+        settleDeaths(s,ctx,events,edit);settleHoldings(s,ctx,events,edit);s.lastClose=ctx.weekIndex;
       }
       break;
-    case 'C5':closePaths(s,ctx,events);break;
-    case 'C6':goals(s,ctx,events);break;
+    case 'C5':closePaths(s,ctx,events,edit);break;
+    case 'C6':goals(s,ctx,events,edit);break;
   }
   return out;
 }
-function view(s:LifeState,seat:Seat,world:Frame) {
+// Closed offers are needed for the owner's journal, not for future decisions.
+// Retain the original group through C6 (including room validation), then detach
+// it at the first successful weekly seal of the next season. Replay rebuilds it.
+export type PathArchive=Readonly<Record<string,readonly Offer[]>>;
+export function archiveClosedPaths(previous:LifeState,archive:PathArchive,weekIndex:number){
+  if(weekIndex<=12||weekIndex%12!==1)return {state:previous,archive};
+  const current=season(weekIndex-1);
+  const {s,edit}=draftLife(previous);
+  let next:Record<string,readonly Offer[]>|undefined;
+  for(const [index,row] of previous.lives.entries()){
+    if(!row.offers.length)continue;
+    const closed=row.offers.filter(o=>o.seasonId<current);
+    if(!closed.length)continue;
+    if(closed.some(o=>!o.settled||o.characterId!==row.id))throw Error('UNSETTLED_OFFER');
+    next??={...archive};
+    const key='@'+row.id;
+    next[key]=[...archive[key]??[],...closed];
+    edit(row,index).offers=row.offers.filter(o=>o.seasonId>=current);
+  }
+  return next?{state:s,archive:next}:{state:previous,archive};
+}
+export function lifeView(s:LifeState,seat:Seat,world:Frame,archive:PathArchive={}) {
   const current=world.seats.find(x=>x.id===seat.id);
   const publicView={world:s.world,biographies:s.lives.filter(l=>l.titles.length||l.deathEventId).map(l=>({characterId:l.id,
     titles:[...l.titles],archived:!!l.deathEventId}))};
@@ -642,7 +709,7 @@ function view(s:LifeState,seat:Seat,world:Frame) {
     titleBonusPermille:l.titleBonusPermille,clues:l.clues,preset:l.preset,goalId:l.goalId,achieved:l.achieved,
     faction:s.outcomes.find(x=>x.factionId===seat.factionId)??null,
     interests:l.interests.filter(x=>x.seatId===seat.id),
-    offers:l.offers.filter(o=>o.seatId===seat.id).map(o=>({offerId:o.offerId,deadline:o.deadline,
+    offers:[...archive['@'+l.id]??[],...l.offers].filter(o=>o.characterId===l.id&&o.seatId===seat.id).map(o=>({offerId:o.offerId,deadline:o.deadline,
       cards:o.cards.map(c=>({id:c.id,path:c.path,requires:c.requires,options:c.options,cost:0})),
       choice:o.answer?{cardId:o.answer.cardId,optionId:o.answer.optionId}:null})),
     privateGold:l.gold,carriedFood:l.food,privateTroops:l.army?.unit.troopCount??0,fortId:l.fortId,
@@ -651,7 +718,7 @@ function view(s:LifeState,seat:Seat,world:Frame) {
 }
 export const life:Domain<LifeState>={
   id:'life',specs,phases:['M0','W0','W1','W2','W5','C1','C4','C5','C6'],init,apply,
-  view:(s,seat,world)=>structuredClone(view(s,seat,world)),
+  view:(s,seat,world)=>structuredClone(lifeView(s,seat,world)),
   totals:s=>s.lives.reduce((balance,l)=>{
     balance.gold+=l.gold;balance.food+=l.food;
     if(l.army) {

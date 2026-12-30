@@ -1,5 +1,5 @@
 import type {Action,Context,Domain,Frame,Notice,Params,Signatures} from '../../protocol/domain.ts';
-import type {Seat} from '../../protocol/model.ts';
+import type {Phase,Seat} from '../../protocol/model.ts';
 import {specs} from '../../protocol/domains/politics.ts';
 import {canonical,compare} from '../core/canonical.ts';
 import {capital,openWorkOrders} from '../domain/authority.ts';
@@ -75,6 +75,40 @@ export type PoliticsState={
   samples:{cityId:string;weekIndex:number;twiceRisk:number}[];
   openedWeek:number;last:Partial<Record<Context['phase'],number>>;
 };
+// A batch can start with a linked debit and then run any other action in
+// the same window. Own the union of phase writes, never just the first leaf.
+// Authority is read-only until W0 replaces it; previous samples are filtered
+// into a fresh array before appending. Historical receipts are append-only.
+export function draftPolitics(previous:unknown,phase:Phase,_action?:string):PoliticsState {
+  const p=previous as PoliticsState;
+  const s={...p,last:{...p.last}};
+  if(phase==='M0'||phase==='M4'||phase==='W0') s.receipts=p.receipts.slice();
+  if(phase==='M0'||phase==='W0'||phase==='C3') s.pools=p.pools.map(x=>({...x}));
+  if(phase==='W0'||phase==='W1'||phase==='W5') s.appointments=p.appointments.map(x=>travelling(x)?{...x}:x);
+  if(phase==='M4'||phase==='W0'||phase==='C4') {
+    s.commands=p.commands.map(x=>({...x}));
+    s.motions=p.motions.map(m=>phase==='M4'&&m.passed===null?
+      {...m,electors:m.electors.map(e=>({...e}))}:{...m});
+  }
+  switch(phase){
+    case 'M4':
+      s.pending=p.pending.slice();s.changes=p.changes.slice();s.appointments=p.appointments.slice();
+      break;
+    case 'W0':
+      s.plans=p.plans.map(x=>({...x}));s.disputes=p.disputes.map(x=>({...x}));
+      s.suspended=p.suspended.slice();s.relief=p.relief.slice();
+      s.endorsements=p.endorsements.slice();s.evidence=p.evidence.slice();
+      break;
+    case 'W5':
+      s.relief=p.relief.map(x=>x.recorded?x:{...x});
+      break;
+    case 'C4':
+      s.merits=p.merits.map(x=>({...x}));s.credits=p.credits.slice();
+      s.changes=p.changes.slice();s.evidence=p.evidence.slice();
+      break;
+  }
+  return s;
+}
 const byId=(a:{id:string},b:{id:string})=>compare(a.id,b.id);
 const binding=(a:Seat):Binding=>({seatId:a.id,characterId:a.characterId??a.id,factionId:a.factionId});
 const matches=(b:Binding,a:Seat)=>b.seatId===a.id&&b.factionId===a.factionId&&b.characterId===(a.characterId??a.id);

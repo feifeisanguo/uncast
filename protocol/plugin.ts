@@ -29,7 +29,7 @@ export interface RegisteredRoll extends RollPointDecl { ownerVersion:string; }
 export interface CounterDecl { field:string; event:string; phase:'W6'|'C6'; }
 export interface PluginPack {manifest:PluginManifest; files:Record<string,unknown>}
 export interface Preset {id:string; plugins:string[];bindings:Record<string,string>}
-export interface CoreBoundary {boundary:'CLOCK-001';implementation:'kernel.d4.9';unload:'never'}
+export interface CoreBoundary {boundary:'CLOCK-001';implementation:'kernel.d4.10';unload:'never'}
 export interface GameplayRules {
   readonly policy?: Readonly<Record<'develop'|'attack'|'defend'|'transport'|'manual',
     Readonly<Record<'agriculture'|'commerce'|'recruit'|'cityDefense',number>>>>;
