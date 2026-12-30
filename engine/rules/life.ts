@@ -1,0 +1,640 @@
+import type { Action, Context, Domain, Frame, Notice, Result } from '../../protocol/domain.ts';
+import type { Roster, Seat, Unit } from '../../protocol/model.ts';
+import { specs } from '../../protocol/domains/life.ts';
+import { canonical, compare } from '../core/canonical.ts';
+import { attrition, feed } from './domain.ts';
+import { applyAttritionToRoster, verifyRoster } from './roster.ts';
+
+// LIFE trial profile. neutral is reserved for cities without any of the three powers.
+// A roleless seat there starts with its own genesis stores, never a share of the city.
+const neutral = 'neutral';
+const paths = ['martial','civil','virtue','trade','risk'] as const;
+type Path = typeof paths[number];
+const deck = [
+  {id:'a',path:'martial',flag:'heldWatch',title:'百战将'},
+  {id:'b',path:'civil',flag:'checkedBooks',title:'经纶手'},
+  {id:'c',path:'virtue',flag:'sharedMeal',title:'仁者'},
+  {id:'d',path:'trade',flag:'openedMarket',title:'货殖家'},
+  {id:'e',path:'risk',flag:'crossedAtNight',title:'奇谋士'},
+] as const;
+const origins = specs.origin.fields.originId;
+const byId = (a:{id:string},b:{id:string})=>compare(a.id,b.id);
+const add = (xs:string[],x:string)=>{ if(!xs.includes(x)) xs.push(x); };
+const month = (week:number)=>Math.floor(week/4);
+const season = (week:number)=>Math.floor(week/12);
+const emit = (events:Notice[],ledger:Notice['ledger'],kind:string,data:unknown)=>events.push({ledger,kind,data});
+const priority = (a:{sequence:number;intentId:string},b:{sequence:number;intentId:string})=>a.sequence-b.sequence||compare(a.intentId,b.intentId);
+
+type Factor = -1|0|1|null;
+type Motive = {honor:number;home:number;gain:number};
+type Choice = {choiceId:string;honor:Factor;home:Factor;gain:Factor};
+export function weighInterest(weights:Motive, choices:readonly Choice[]) {
+  const keys = ['honor','home','gain'] as const;
+  if(keys.some(k=>!Number.isSafeInteger(weights[k])||weights[k]<0)||weights.honor+weights.home+weights.gain!==10) throw Error('invalidMotive');
+  return choices.map(choice=>({choiceId:choice.choiceId,reasons:{honor:choice.honor,home:choice.home,gain:choice.gain},
+    interest:keys.reduce((sum,k)=>sum+weights[k]*(choice[k]??0),0)}))
+    .sort((a,b)=>b.interest-a.interest||compare(a.choiceId,b.choiceId));
+}
+// Both alternatives are public trial terms, not an inference about hidden loyalty.
+const alternatives:Choice[] = [{choiceId:'transfer',honor:1,home:-1,gain:1},{choiceId:'stay',honor:0,home:1,gain:0}];
+
+type Candidate = {characterId:string;kin:boolean;politicalMerit:number;supportWeight:number};
+export function rankSuccessors(candidates:readonly Candidate[]) {
+  return candidates.map(c=>({...c,score:(c.kin?30:0)+Math.max(0,Math.min(30,Math.floor(c.politicalMerit/10)))+2*c.supportWeight}))
+    .sort((a,b)=>b.score-a.score||b.supportWeight-a.supportWeight||b.politicalMerit-a.politicalMerit||compare(a.characterId,b.characterId));
+}
+
+type Preview = {id:string;weight:number;path:Path|'fusion';requires:string[];options:string[];defaultId:string|null};
+type Reply = {intentId:string;sequence:number;cardId:string;optionId:string};
+type Offer = {offerId:string;seasonId:number;seatId:string;characterId:string;cards:Preview[];preset:string[];deckIndex:number;
+  rolls:number[];deadline:number;answer:Reply|null;settled:boolean};
+type PrivateArmy = {unit:Unit;roster:Roster;hungry:boolean};
+type Life = {
+  id:string;originId:string|null;flags:string[];relicIds:string[];titles:string[];ranks:Record<Path,number>;titleBonusPermille:number;
+  deckIndex:number;preset:string[];offers:Offer[];clues:string[];facts:{seasonId:number;path:Path;sourceEventId:string}[];
+  interests:{monthId:number;requestId:string;seatId:string;ranking:ReturnType<typeof weighInterest>}[];
+  fame:number;familyFame:number;politicalMerit:number;defenses:string[];suspended:boolean;deathEventId:string|null;
+  bequest:{heirId:string;relicId:string|null;flagId:string|null}|null;
+  goalId:'defend'|'independent';achieved:boolean|null;independent:boolean;fortId:string|null;foundedId:string|null;
+  cityId:string|null;gold:number;food:number;army:PrivateArmy|null;entryId:string|null;
+};
+type Holding = {cityId:string;interimHolderId:string|null;contested:boolean;since:number;retained:number|null;
+  petition:{seatId:string;intentId:string;weekIndex:number;since:number}|null};
+type Outcome = {monthId:number;leaders:string[];status:'continuing'|'dominance'|'deadline'};
+export type LifeState = {
+  lives:Life[];holdings:Holding[];moves:{characterId:string;cityId:string}[];
+  deaths:{characterId:string;deathEventId:string}[];claims:{seatId:string;characterId:string}[];
+  observers:{seatId:string;previousId:string;heirId:string|null}[];
+  appointments:{characterId:string;factionId:string;role:NonNullable<Seat['role']>;cityId:string|null;weekIndex:number}[];
+  outcomes:{factionId:string;achieved:boolean}[];world:Outcome|null;dominant:string|null;cityIds:string[];deadlineMonth:number;
+  receipts:{seatId:string;intentId:string;payload:string}[];credits:string[];lastFed:number;lastAttrition:number;lastClose:number;
+};
+function initial(seat:Seat):Life {
+  const independent = seat.factionId===neutral && !seat.role;
+  return {id:seat.characterId!,originId:null,flags:[],relicIds:[],titles:[],ranks:{martial:0,civil:0,virtue:0,trade:0,risk:0},
+    titleBonusPermille:0,deckIndex:0,preset:['c'],offers:[],clues:[],facts:[],interests:[],fame:0,familyFame:0,politicalMerit:0,
+    defenses:[],suspended:false,deathEventId:null,bequest:null,goalId:independent?'independent':'defend',achieved:null,
+    independent,fortId:null,foundedId:null,cityId:seat.cityId??null,gold:independent?60:0,food:independent?30:0,army:null,entryId:null};
+}
+function init(world:Frame):LifeState {
+  const lives = world.seats.filter(s=>s.characterId).map(initial).sort(byId);
+  if(new Set(lives.map(l=>l.id)).size!==lives.length) throw Error('duplicateCharacter');
+  return {lives,holdings:[],moves:[],deaths:[],claims:[],observers:[],appointments:[],outcomes:[],world:null,dominant:null,
+    cityIds:world.cities.map(c=>c.id).sort(compare),deadlineMonth:36,receipts:[],credits:[],lastFed:-1,lastAttrition:-1,lastClose:-1};
+}
+const person = (s:LifeState,id:string|undefined)=>s.lives.find(l=>l.id===id);
+const alive = (l:Life)=>!l.deathEventId&&!l.suspended;
+const seatOf = (world:Frame,id:string)=>world.seats.find(x=>x.characterId===id);
+function openLife(l:Life,originId:string,events:Notice[]) {
+  if(l.originId) return;
+  l.originId=originId;
+  // Closed content table: no arbitrary effects, stats, offices, resources or budget grants.
+  l.flags.push(`origin.${originId}`);
+  l.relicIds.push(`token.${l.id}`);
+  emit(events,'relationship','lifeOpened',{characterId:l.id,originId,flags:[...l.flags],paths:[...paths],relicIds:[...l.relicIds]});
+}
+
+// LIFE-002/009. The sampler accepts only positive, already eligible entries. A full
+// draw consumes a registered, bounded strategic roll, never a fallback PRNG.
+export function sampleCards<T extends {id:string;weight:number}>(entries:readonly T[],profile:Frame['randomProfile'],
+  roll?:(index:number,total:number)=>number):T[] {
+  const sorted=entries.filter(c=>c.weight>0).sort((a,b)=>b.weight-a.weight||byId(a,b));
+  const pool=sorted.filter((c,i)=>sorted.findIndex(x=>x.id===c.id)===i);
+  if(profile!=='full') return pool.slice(0,3);
+  const result:T[]=[];
+  while(pool.length && result.length<3) {
+    if(!roll) throw Error('ROLL_UNREGISTERED');
+    const total=pool.reduce((n,c)=>n+c.weight,0);
+    let value=roll(result.length,total);
+    if(!Number.isSafeInteger(value)||value<0||value>=total) throw Error('ROLL_RANGE');
+    const index=pool.findIndex(c=>(value-=c.weight)<0);
+    result.push(pool.splice(index,1)[0]!);
+  }
+  return result;
+}
+function eligible(l:Life,seasonId:number):Preview[] {
+  const cards:Preview[]=[];
+  for(const card of deck) {
+    if(l.ranks[card.path]>=4) continue;
+    const matched=new Set(l.facts.filter(f=>f.seasonId===seasonId&&f.path===card.path).map(f=>f.sourceEventId)).size;
+    const weight=10+5*Math.min(3,matched)+(l.flags.includes(card.flag)?4:0);
+    cards.push({id:card.id,path:card.path,weight,requires:[],options:['advance'],defaultId:'advance'});
+  }
+  if(l.ranks.martial>=2&&l.ranks.virtue>=2&&!l.flags.includes('jointRule')) {
+    cards.push({id:'ab',path:'fusion',weight:10,requires:['martial.2','virtue.2'],options:['unite'],defaultId:'unite'});
+  }
+  return cards;
+}
+function offerPaths(l:Life,seatId:string,ctx:Context,events:Notice[]):Offer|null {
+  const seasonId=season(ctx.weekIndex);
+  const old=l.offers.find(x=>x.seasonId===seasonId);
+  if(old) return old.seatId===seatId?old:null;
+  if(!alive(l)||!l.originId||ctx.weekIndex%12!==11) return null;
+  const offerId=`path.${seasonId}.${l.id}`,rolls:number[]=[];
+  const cards=sampleCards(eligible(l,seasonId),ctx.world.randomProfile,(index,total)=>{
+    let value:number;
+    if(ctx.draw) value=ctx.draw('life.paths',offerId,index,total);
+    else {
+      const point=ctx.events.find(e=>{
+        const d=e.data as Record<string,unknown>;
+        return e.kind==='strategyRoll'&&e.ledger==='information'&&d?.rollPointId==='life.paths'&&d.offerId===offerId&&d.rollIndex===index&&d.total===total;
+      });
+      if(!point) throw Error('ROLL_UNREGISTERED');
+      value=(point.data as {value:number}).value;
+    }
+    rolls.push(value);return value;
+  });
+  if(!cards.length) return null;
+  // The offline script is a closed window. The adapter may record an earlier
+  // cutoff; a receipt at exactly that sequence loses to the deadline.
+  const cutoff=ctx.events.find(e=>e.kind==='pathDeadline'&&e.ledger==='authority'&&(e.data as {offerId:string})?.offerId===offerId);
+  const deadline=cutoff?(cutoff.data as {sequence:number}).sequence:Number.MAX_SAFE_INTEGER;
+  const offer:Offer={seasonId,seatId,characterId:l.id,offerId,cards,preset:[...l.preset],rolls,deadline,
+    deckIndex:l.deckIndex,answer:null,settled:false};
+  l.deckIndex+=cards.length;l.offers.push(offer);
+  emit(events,'relationship','pathsOffered',{offerId,seatId,characterId:l.id,cardIds:cards.map(c=>c.id),
+    options:cards.map(({id,options,requires})=>({id,options,requires,cost:0})),deadline});
+  return offer;
+}
+function lock(offer:Offer,reply:Reply) {
+  if(offer.settled||offer.answer||reply.sequence>=offer.deadline) return false;
+  const card=offer.cards.find(c=>c.id===reply.cardId);
+  if(!card||!card.options.includes(reply.optionId)) return false;
+  offer.answer=reply;return true;
+}
+export function defaultReply(offer:Pick<Offer,'cards'|'preset'|'deadline'>):Reply|null {
+  const legal=(c:Preview)=>!!c.defaultId&&c.options.includes(c.defaultId);
+  const card=offer.preset.map(id=>offer.cards.find(c=>c.id===id&&legal(c))).find(Boolean)??offer.cards[0]!;
+  return legal(card)?{intentId:'deadline',sequence:offer.deadline,cardId:card.id,optionId:card.defaultId!}:null;
+}
+function closePaths(s:LifeState,ctx:Context,events:Notice[]) {
+  if(ctx.weekIndex%12!==11) return;
+  const windows:{l:Life;offer:Offer}[]=[];
+  for(const l of s.lives) {
+    const seat=seatOf(ctx.world,l.id);
+    if(!seat||!alive(l)) continue;
+    const offer=offerPaths(l,seat.id,ctx,events);
+    if(offer&&!offer.settled) windows.push({l,offer});
+  }
+  for(const {offer} of windows) {
+    const {seatId,offerId}=offer;
+    const replies=ctx.orders.filter(i=>i.kind==='choose').filter(i=>i.weekIndex===ctx.weekIndex&&i.seatId===seatId).sort(priority);
+    // A legacy intent can precede a domain answer in the same frozen stream.
+    for(const i of replies) {
+      const card=offer.cards.find(c=>c.id===i.cardId);
+      if(card&&i.sequence<offer.deadline&&(!offer.answer||priority(i,offer.answer)<0)) {
+        offer.answer={intentId:i.intentId,sequence:i.sequence,cardId:i.cardId,optionId:card.options[0]!};
+      } else emit(events,'information','invalidChoice',{seatId,offerId,intentId:i.intentId});
+    }
+    const timeout=!offer.answer;
+    offer.answer??=defaultReply(offer);
+    emit(events,'information','pathLocked',{seatId,offerId,timeout,cardId:offer.answer?.cardId??null});
+  }
+  for(const {l,offer} of windows) {
+    offer.settled=true;
+    if(!offer.answer) continue;
+    const {cardId,optionId}=offer.answer,{characterId,seatId,offerId}=offer;
+    const card=deck.find(c=>c.id===cardId);
+    let pathRank:number|null=null;
+    if(card) {
+      pathRank=++l.ranks[card.path];add(l.flags,card.flag);
+      if(pathRank===4) add(l.titles,card.title);
+      l.titleBonusPermille=Math.min(150,l.titles.length*50);
+      emit(events,'relationship','pathAdvanced',{characterId,pathId:card.path,rank:pathRank,titleId:pathRank===4?card.title:null,flags:[...l.flags]});
+    } else if(cardId==='ab') {
+      add(l.flags,'jointRule');add(l.clues,'publicRelief');
+      emit(events,'information','reliefClue',{seatId,characterId,cityId:l.cityId,clueId:'publicRelief'});
+    }
+    emit(events,'relationship','pathChosen',{characterId,offerId,seatId,seasonIndex:offer.seasonId,cardId,optionId,flags:[...l.flags],pathRank});
+  }
+}
+
+// LIFE-004/006. Death, transfer of a unique object, appointment and acceptance
+// of a character are four distinct operations. Never read this month's C4 here.
+function personal(l:Life,events:Notice[]) {
+  if(l.achieved!==null) return;
+  l.achieved=l.goalId==='defend'?l.politicalMerit>=50&&l.defenses.length>0:!!l.fortId&&!!l.foundedId;
+  emit(events,'relationship','personalOutcome',{characterId:l.id,goalId:l.goalId,achieved:l.achieved});
+}
+function observe(seat:Seat,world:Frame) {
+  delete seat.role;delete seat.characterId;delete seat.cityId;delete seat.politics;
+  seat.factionId=`@observer:${seat.id}`;seat.weeklyActionLimit=0;
+  const wallet=world.remaining.find(r=>r.seatId===seat.id);
+  if(wallet) wallet.points=0;
+}
+function settleDeaths(s:LifeState,ctx:Context,events:Notice[]) {
+  const {world,weekIndex}=ctx;
+  const dying=new Set(s.deaths.map(d=>d.characterId));
+  for(const {characterId,deathEventId} of [...s.deaths].sort((a,b)=>compare(a.characterId,b.characterId))) {
+    const l=person(s,characterId),seat=seatOf(world,characterId);
+    if(!seat||!l||!alive(l)) continue;
+    const {role,factionId}=seat;
+    l.deathEventId=deathEventId;personal(l,events);
+    const gift=l.bequest,target=person(s,gift?.heirId);
+    const heir=target&&alive(target)&&!dying.has(target.id)?target:null;
+    const relicIds:string[]=[],inheritedFlags:string[]=[];
+    if(heir&&gift) {
+      heir.fame=Number((400n*BigInt(l.fame)+500n)/1000n)+heir.familyFame;
+      if(gift.relicId&&l.relicIds.includes(gift.relicId)) {
+        l.relicIds.splice(l.relicIds.indexOf(gift.relicId),1);add(heir.relicIds,gift.relicId);relicIds.push(gift.relicId);
+      }
+      if(gift.flagId&&l.flags.includes(gift.flagId)&&deck.some(c=>c.flag===gift.flagId)) {
+        add(heir.flags,gift.flagId);inheritedFlags.push(gift.flagId);
+      }
+    }
+    const heirId=heir?.id??null;
+    emit(events,'relationship','lifeArchived',{deathEventId,characterId,heirId,relicIds,inheritedFlags,fame:heir?.fame??null});
+    if(role==='ruler'||role==='governor') {
+      const candidates:Candidate[]=[];
+      for(const candidate of s.lives) {
+        const other=seatOf(world,candidate.id);
+        if(!alive(candidate)||dying.has(candidate.id)||other?.factionId!==factionId||other.role==='ruler'||
+          s.appointments.some(a=>a.characterId===candidate.id)) continue;
+        const eligibility=ctx.events.find(e=>{
+          const d=e.data as Record<string,unknown>;
+          return e.kind==='successionEligible'&&e.ledger==='authority'&&d?.officeId===seat.id&&d.characterId===candidate.id;
+        });
+        if(!eligibility) continue;
+        const {kin,supportWeight}=eligibility.data as {kin:boolean;supportWeight:number};
+        if(typeof kin!=='boolean'||!Number.isSafeInteger(supportWeight)||supportWeight<0||supportWeight>1_000_000_000) throw Error('invalidSuccession');
+        candidates.push({characterId:candidate.id,politicalMerit:candidate.politicalMerit,kin,supportWeight});
+      }
+      const rankedIds=rankSuccessors(candidates).map(c=>c.characterId),successorId=rankedIds[0]??null;
+      if(successorId) s.appointments.push({characterId:successorId,factionId,role,cityId:seat.cityId??null,weekIndex:weekIndex+1});
+      emit(events,'authority','successionRanked',{vacancyId:seat.id,rankedIds});
+      emit(events,'authority','successionResolved',{officeId:seat.id,successorId,vacancy:!successorId});
+    }
+    s.observers.push({seatId:seat.id,previousId:characterId,heirId});
+    observe(seat,world);
+    emit(events,'authority','participationChanged',{seatId:seat.id,previousId:characterId,characterId:null,mode:'observe',weekIndex});
+  }
+  s.deaths=s.deaths.filter(d=>person(s,d.characterId)?.suspended);
+}
+function available(s:LifeState,world:Frame,seatId:string,id:string) {
+  const observer=s.observers.find(o=>o.seatId===seatId),l=person(s,id),other=seatOf(world,id);
+  return !!observer&&!!l&&alive(l)&&other?.controller==='ai'&&(l.independent||observer.heirId===id)&&!s.deaths.some(d=>d.characterId===id);
+}
+function changeSeats(s:LifeState,ctx:Context,events:Notice[]) {
+  const {world,weekIndex}=ctx;
+  const entrusted=(seatId:string,id:string)=>Number(s.observers.some(o=>o.seatId===seatId&&o.heirId===id));
+  for(const {seatId,characterId} of s.claims.sort((a,b)=>compare(a.characterId,b.characterId)||
+    entrusted(b.seatId,b.characterId)-entrusted(a.seatId,a.characterId)||compare(a.seatId,b.seatId))) {
+    const seat=world.seats.find(x=>x.id===seatId),other=seatOf(world,characterId);
+    if(!seat||seat.characterId||!other||!available(s,world,seatId,characterId)) continue;
+    const {previousId}=s.observers.find(o=>o.seatId===seatId)!;
+    const {id,controller,...binding}=other;
+    Object.assign(seat,binding);observe(other,world);
+    const wallet=world.remaining.find(r=>r.seatId===seatId);
+    if(wallet) wallet.points=seat.weeklyActionLimit;
+    s.observers=s.observers.filter(o=>o.seatId!==seatId);
+    emit(events,'authority','participationChanged',{seatId,previousId,characterId,mode:'accept',weekIndex});
+  }
+  s.claims=[];
+  for(const a of s.appointments) {
+    if(weekIndex<a.weekIndex) continue;
+    const seat=seatOf(world,a.characterId),l=person(s,a.characterId);
+    if(!seat||!l||!alive(l)) continue;
+    seat.role=a.role;seat.factionId=a.factionId;
+    if(a.cityId) seat.cityId=a.cityId;
+    seat.weeklyActionLimit=a.role==='ruler'?6:3;
+    emit(events,'authority','officeActivated',{seatId:seat.id,...a});
+  }
+  s.appointments=s.appointments.filter(a=>weekIndex<a.weekIndex);
+}
+
+// Only confirmed ledger entries carry source IDs. Merit belongs to ROLE-007:
+// consume its posted balance, never award anything for a rumour or a life card.
+function facts(s:LifeState,ctx:Context) {
+  const {suspended}=ctx.states;
+  if(suspended) for(const l of s.lives) {
+    const seat=seatOf(ctx.world,l.id);
+    l.suspended=!!seat&&suspended(seat.id,l.id);
+  }
+  const record=(l:Life,path:Path,sourceEventId:string)=>{
+    if(!l.facts.some(f=>f.sourceEventId===sourceEventId&&f.path===path)) {
+      l.facts.push({seasonId:season(ctx.weekIndex),path,sourceEventId});
+    }
+  };
+  for(const {kind,ledger,data} of ctx.events) {
+    const d=data as Record<string,unknown>;
+    // An attack order by itself is not a battle. Link the material resolution
+    // to the kernel's canonical attacking seat/intent key before crediting it.
+    if(ctx.phase==='W5'&&ledger==='material'&&(kind==='battleRound'||kind==='battleResolved')) {
+      const order=ctx.orders.find(i=>i.kind==='attack'&&i.weekIndex===ctx.weekIndex&&
+        i.attackerUnitId===d?.attackerUnitId&&canonical([i.seatId,i.intentId])===d.battleId);
+      const owner=order&&ctx.world.seats.find(x=>x.id===order.seatId);
+      const participant=person(s,owner?.characterId);
+      if(participant&&alive(participant)) record(participant,'martial',String(d.battleId));
+    }
+    if(typeof d?.characterId!=='string') continue;
+    const l=person(s,d.characterId);
+    if(!l||l.deathEventId) continue;
+    if(kind==='lifeSuspensionChanged'&&ledger==='authority'&&typeof d.suspended==='boolean') l.suspended=d.suspended;
+    if(typeof d.sourceEventId!=='string') continue;
+    if(ctx.phase==='C4'&&kind==='meritPosted'&&ledger==='authority'&&typeof d.meritKind==='string'&&Number.isSafeInteger(d.politicalMerit)) {
+      const key=canonical([l.id,d.sourceEventId,d.meritKind,d.revisionId??null]);
+      if(s.credits.includes(key)) continue;
+      s.credits.push(key);l.politicalMerit=d.politicalMerit as number;
+      if(d.meritKind==='cityDefended') {
+        if((d.delta as number)>0) add(l.defenses,d.sourceEventId);
+        else if((d.delta as number)<0) l.defenses=l.defenses.filter(x=>x!==d.sourceEventId);
+      }
+    }
+    if(kind==='seasonFactConfirmed'&&ledger==='relationship'&&d.seasonId===season(ctx.weekIndex)&&paths.includes(d.pathId as Path)) {
+      record(l,d.pathId as Path,d.sourceEventId);
+    }
+  }
+}
+function goals(s:LifeState,ctx:Context,events:Notice[]) {
+  const monthId=month(ctx.weekIndex)+1;
+  if(!s.cityIds.length||!s.deadlineMonth||s.world&&(s.world.monthId>=monthId||s.world.status!=='continuing')) return;
+  const counts=new Map<string,number>();
+  for(const id of s.cityIds) {
+    const owner=ctx.world.controls.find(c=>c.cityId===id)?.legalOwnerId;
+    if(owner&&owner!==neutral) counts.set(owner,(counts.get(owner)??0)+1);
+  }
+  const best=Math.max(0,...counts.values()),leaders=[...counts.keys()].filter(k=>counts.get(k)===best).sort(compare);
+  const dominant=10*best>=6*s.cityIds.length?leaders[0]!:null;
+  const consecutive=dominant&&dominant===s.dominant&&s.world?.monthId===monthId-1;
+  s.dominant=dominant;
+  const status=consecutive?'dominance':monthId>=s.deadlineMonth?'deadline':'continuing';
+  s.world={monthId,status,leaders};
+  emit(events,'authority','worldOutcome',{...s.world});
+  if(status==='continuing') return;
+  for(const l of s.lives) personal(l,events);
+  const scores=ctx.states.credibility??[];
+  const ids=new Set([...counts.keys(),...scores.map(c=>c.factionId)]);
+  ids.delete(neutral);
+  for(const factionId of [...ids].sort(compare)) {
+    const credibility=scores.find(c=>c.factionId===factionId)?.credibility;
+    const achieved=(counts.get(factionId)??0)>=2&&credibility!==undefined&&credibility>=60;
+    s.outcomes.push({factionId,achieved});emit(events,'authority','factionOutcome',{factionId,achieved});
+  }
+}
+
+// LIFE-010 / WAR-007. Only the opt-in neutral trial sites have open recruitment,
+// an existing empty fort and passage along open one-week roads.
+const unowned = (world:Frame,id:string)=>world.controls.some(c=>c.cityId===id&&c.legalOwnerId===neutral&&
+  c.administrationId===neutral&&c.militaryControlId===neutral);
+const garrison = (world:Frame,id:string)=>world.units.some(u=>u.cityId===id&&u.troopCount>0);
+const fielded = (l:Life)=>l.independent&&!l.deathEventId&&!!l.army&&l.army.unit.troopCount>0&&l.army.unit.morale>0;
+const present = (s:LifeState,id:string)=>s.lives.filter(l=>fielded(l)&&l.army!.unit.cityId===id);
+const freeId = (l:Life)=>`@free:${l.id}`;
+const freelance = (world:Frame,l:Life)=>{
+  const seat=seatOf(world,l.id);
+  return l.independent&&!!seat&&!seat.role&&(seat.factionId===neutral||seat.factionId===freeId(l));
+};
+const canFound = (s:LifeState,ctx:Context,l:Life,id:string)=>alive(l)&&freelance(ctx.world,l)&&fielded(l)&&
+  !!l.fortId&&unowned(ctx.world,l.fortId)&&l.entryId===id&&l.army!.unit.cityId===id&&l.army!.unit.troopCount>=100&&
+  present(s,id).length===1&&unowned(ctx.world,id)&&!garrison(ctx.world,id)&&!ctx.besiegedIds.includes(id);
+const rates = (ctx:Context)=>ctx.states.supplyRates??{grain:30,desertion:40,hunger:6};
+function independent(s:LifeState,l:Life,ctx:Context,i:Action,out:Result<LifeState>) {
+  const {world,weekIndex}=ctx,cityId=String(i.args.cityId),city=world.cities.find(c=>c.id===cityId);
+  if(!city||!l.cityId||!freelance(world,l)||!unowned(world,l.cityId)||s.moves.some(m=>m.characterId===l.id)) return 'outOfScope';
+  const army=l.army,unitId=army?.unit.id??`@life:${l.id}`;
+  const holding=s.holdings.find(h=>h.cityId===cityId);
+  const local=l.cityId===cityId&&!ctx.besiegedIds.includes(cityId)&&!garrison(world,cityId)&&
+    !holding?.contested&&(!holding?.interimHolderId||holding.interimHolderId===l.id);
+  const funded=(n:number)=>feed([{id:unitId,rationLineId:unitId,cityId,ownerId:freeId(l),troopCount:n,morale:50,
+    deserted:0,routed:0}],l.food,rates(ctx).grain).shares.every(x=>!x.hungry);
+  let cost=0;
+  switch(i.action) {
+    case 'recruit': {
+      const batches=Number(i.args.batches),n=100*batches;
+      if(!local||!Number.isSafeInteger(batches)||batches<1||n+(army?.unit.troopCount??0)+(army?.unit.routed??0)>300||
+        (city.populationPersons??0)<n||l.gold<30*batches||!funded(n+(army?.unit.troopCount??0))) return 'recruitUnavailable';
+      cost=30*batches;
+      const a=l.army??={unit:{id:unitId,rationLineId:unitId,cityId,ownerId:freeId(l),troopCount:0,morale:50,deserted:0,routed:0},
+        roster:{unitId,troopType:'spear',dead:0,cohorts:[]},hungry:false};
+      const count=a.unit.troopCount+n;
+      a.unit.morale=Math.floor((a.unit.troopCount*a.unit.morale+50*n+Math.floor(count/2))/count);
+      a.unit.troopCount=count;
+      a.roster.cohorts.push({id:`${unitId}:${i.seatId}:${i.intentId}`,status:'active',troopCount:n,training:0,battleCount:0});
+      verifyRoster(a.unit,a.roster);
+      world.cities[world.cities.indexOf(city)]={...city,populationPersons:city.populationPersons!-n};
+      emit(out.events,'material','privateRecruited',{characterId:l.id,cityId,persons:n,unitId});
+      break;
+    }
+    case 'fort':
+      if(!local||l.gold<20||l.fortId||s.lives.some(x=>x.fortId===cityId&&!x.deathEventId)) return 'fortUnavailable';
+      cost=20;l.fortId=cityId;break;
+    case 'occupy':
+      if(!army||!fielded(l)||!funded(army.unit.troopCount)||!world.roads.some(r=>r.open&&r.cost===1&&
+        ((r.from===l.cityId&&r.to===cityId)||(r.to===l.cityId&&r.from===cityId)))) return 'marchUnavailable';
+      s.moves.push({characterId:l.id,cityId});break;
+    case 'found':
+      if(!holding||holding.interimHolderId!==l.id||holding.contested||holding.retained===null||holding.retained>=weekIndex||
+        holding.petition||!canFound(s,ctx,l,cityId)) return 'foundingUnavailable';
+      holding.petition={seatId:i.seatId,intentId:i.intentId,weekIndex,since:holding.since};break;
+    default:return 'outOfScope';
+  }
+  l.gold-=cost;
+  if(cost) {
+    out.delta={gold:-cost};
+    emit(out.events,'material','privateSpent',{characterId:l.id,amount:cost,purpose:i.action});
+  }
+  emit(out.events,'authority','independentOrdered',{seatId:i.seatId,intentId:i.intentId,kind:i.action,targetId:cityId});
+}
+function arrive(s:LifeState,ctx:Context,events:Notice[]) {
+  // Snapshot before moving the first army. Two arrivals at an empty site both
+  // have legal provenance; neither wins by priority or by receiving order.
+  const admitted=s.moves.filter(m=>unowned(ctx.world,m.cityId)&&!garrison(ctx.world,m.cityId)&&
+    !present(s,m.cityId).length&&!ctx.besiegedIds.includes(m.cityId)&&!s.holdings.some(h=>h.cityId===m.cityId));
+  for(const m of s.moves) {
+    const l=person(s,m.characterId)!;
+    if(!admitted.includes(m)||!fielded(l)||!alive(l)||!freelance(ctx.world,l)) {
+      emit(events,'authority','privateContact',{characterId:l.id,cityId:m.cityId});continue;
+    }
+    l.entryId=l.cityId=l.army!.unit.cityId=m.cityId;
+    seatOf(ctx.world,l.id)!.cityId=m.cityId;
+    emit(events,'authority','privateArrived',{characterId:l.id,cityId:m.cityId});
+  }
+  s.moves=[];
+}
+function supply(s:LifeState,ctx:Context,out:Result<LifeState>) {
+  if(s.lastFed===ctx.weekIndex) return;
+  s.lastFed=ctx.weekIndex;
+  let total=0;
+  for(const l of s.lives) if(l.army&&!l.deathEventId) {
+    const bill=feed([l.army.unit],l.food,rates(ctx).grain);
+    l.army.hungry=bill.paid<bill.need;
+    l.food-=bill.paid;total+=bill.paid;
+    emit(out.events,'material','privateFed',{characterId:l.id,...bill});
+  }
+  if(total) out.delta={food:-total};
+}
+function reconcile(s:LifeState,ctx:Context,events:Notice[]) {
+  const {world,weekIndex}=ctx;
+  if(ctx.phase==='W5'&&s.lastAttrition!==weekIndex) {
+    const rate=rates(ctx);s.lastAttrition=weekIndex;
+    for(const l of s.lives) if(l.army?.hungry&&!l.deathEventId) {
+      const a=l.army,bill=feed([a.unit],0,rate.grain);
+      const after=attrition([a.unit],bill,ctx.besiegedIds.includes(a.unit.cityId),rate.desertion,rate.hunger)[0]!;
+      a.roster=applyAttritionToRoster(a.unit,after,a.roster);a.unit=after;
+    }
+  }
+  const next:Holding[]=[];
+  for(const cityId of s.cityIds) {
+    const prev=s.holdings.find(h=>h.cityId===cityId);
+    const here=present(s,cityId).filter(l=>l.entryId===cityId&&freelance(world,l));
+    const neutralCity=unowned(world,cityId);
+    const contested=neutralCity&&here.length>0&&(here.length>1||garrison(world,cityId)||ctx.besiegedIds.includes(cityId)||
+      ctx.events.some(e=>e.kind==='cityContested'&&e.ledger==='authority'&&(e.data as {cityId:string})?.cityId===cityId));
+    const interimHolderId=neutralCity&&!contested&&here.length===1?here[0]!.id:null;
+    if(!neutralCity) for(const l of here) l.entryId=null;
+    if((prev?.interimHolderId??null)===interimHolderId&&(prev?.contested??false)===contested) {
+      if(prev) next.push(prev);continue;
+    }
+    if(prev?.petition) emit(events,'authority','petitionVoided',{...prev.petition,cityId});
+    if(interimHolderId||contested) next.push({cityId,interimHolderId,contested,since:weekIndex,retained:null,petition:null});
+    emit(events,'authority','interimControlChanged',{cityId,interimHolderId,weekIndex,contested});
+  }
+  s.holdings=next;
+}
+function settleHoldings(s:LifeState,ctx:Context,events:Notice[]) {
+  const {world,weekIndex}=ctx;
+  reconcile(s,ctx,events);
+  for(const h of s.holdings) {
+    const {cityId,petition}=h;
+    if(!h.interimHolderId) continue;
+    const l=person(s,h.interimHolderId)!,seat=seatOf(world,l.id)!;
+    h.petition=null;
+    if(!petition||h.retained===null||petition.since!==h.since||petition.seatId!==seat.id||month(petition.weekIndex)!==month(weekIndex)||
+      petition.weekIndex<=h.retained||!canFound(s,ctx,l,cityId)) {
+      h.retained=weekIndex;
+      if(petition) emit(events,'authority','petitionVoided',{cityId,...petition});
+      continue;
+    }
+    const factionId=`@realm:${cityId}:${weekIndex}`;
+    const city=world.cities.find(c=>c.id===cityId)!,control=world.controls.find(c=>c.cityId===cityId)!;
+    const {unit,roster}=l.army!;
+    verifyRoster(unit,roster);
+    if(world.units.some(u=>u.id===unit.id)||world.cities.some(c=>c.ownerId===factionId)) throw Error('foundingConflict');
+    control.legalOwnerId=control.administrationId=control.militaryControlId=city.ownerId=factionId;
+    city.capitalId=cityId;
+    unit.ownerId=factionId;world.units.push(unit);world.rosters.push(roster);
+    l.army=null;l.independent=false;l.entryId=null;l.foundedId=factionId;
+    s.appointments.push({characterId:l.id,role:'ruler',cityId,factionId,weekIndex:weekIndex+1});
+    emit(events,'material','privateTransferred',{characterId:l.id,unitId:unit.id,factionId,persons:unit.troopCount});
+    emit(events,'authority','factionFounded',{characterId:l.id,cityId,factionId,weekIndex});
+    emit(events,'authority','controlSettled',{...control});
+  }
+  s.holdings=s.holdings.filter(h=>unowned(world,h.cityId));
+}
+function issue(s:LifeState,ctx:Context,i:Action,out:Result<LifeState>):string|undefined {
+  const {actor,world,weekIndex}=ctx,a=i.args;
+  if(!actor||actor.id!==i.seatId||!world.seats.some(x=>x.id===actor.id&&x.characterId===actor.characterId&&x.factionId===actor.factionId)||
+    i.domain!=='life'||i.weekIndex!==weekIndex||!Object.hasOwn(specs,i.action)||specs[i.action as keyof typeof specs].phase!==ctx.phase) return 'outOfScope';
+  if(i.action==='resume') {
+    const characterId=String(a.characterId);
+    if(actor.characterId||!available(s,world,actor.id,characterId)||s.claims.some(c=>c.seatId===actor.id)) return 'unavailable';
+    s.claims.push({seatId:actor.id,characterId});return;
+  }
+  const l=person(s,actor.characterId);
+  if(!l||!alive(l)) return 'outOfScope';
+  switch(i.action) {
+    case 'origin': {
+      const id=String(a.originId);
+      if(!origins.includes(id)) return 'lifeEffectForbidden';
+      if(l.originId&&l.originId!==id) return 'originLocked';
+      openLife(l,id,out.events);return;
+    }
+    case 'interest': {
+      const weights={honor:Number(a.honor),home:Number(a.home),gain:Number(a.gain)},requestId=String(a.requestId),monthId=month(weekIndex);
+      if(Object.values(weights).some(v=>!Number.isSafeInteger(v)||v<0)||weights.honor+weights.home+weights.gain!==10) return 'invalidMotive';
+      if(l.interests.some(x=>x.monthId===monthId&&x.requestId===requestId)) return 'requestLocked';
+      const ranking=weighInterest(weights,alternatives);
+      l.interests.push({monthId,requestId,seatId:i.seatId,ranking});
+      emit(out.events,'information','interestRanked',{requestId,seatId:i.seatId,choiceIds:ranking.map(x=>x.choiceId),reasons:ranking});return;
+    }
+    case 'bequeath': {
+      const heir=person(s,String(a.heirId));
+      if(!heir||heir===l||!alive(heir)||!seatOf(world,heir.id)||a.relicId&&!l.relicIds.includes(String(a.relicId))||
+        a.flagId&&(!l.flags.includes(String(a.flagId))||!deck.some(c=>c.flag===a.flagId))) return 'unavailable';
+      l.bequest={heirId:heir.id,relicId:a.relicId?String(a.relicId):null,flagId:a.flagId?String(a.flagId):null};return;
+    }
+    case 'trialDeath':
+      // Deliberately no target field, no rumour/campaign result as a substitute.
+      if(a.confirm!==true||Object.keys(a).length!==1||i.batchId||actor.controller==='ai'||s.deaths.some(d=>d.characterId===l.id)) return 'outOfScope';
+      s.deaths.push({characterId:l.id,deathEventId:i.intentId});return;
+    case 'preset':l.preset=[a.first,a.second,a.third].filter((v):v is string=>typeof v==='string');return;
+    case 'choose': {
+      if(i.batchId||weekIndex%12!==11) return 'invalidChoice';
+      const offer=offerPaths(l,actor.id,ctx,out.events);
+      if(!offer||a.offerId!==undefined&&a.offerId!==offer.offerId) return 'invalidChoice';
+      const card=offer.cards.find(c=>c.id===a.cardId);
+      const earlier=ctx.orders.some(j=>j.kind==='choose'&&j.seatId===actor.id&&j.weekIndex===weekIndex&&priority(j,i)<0&&
+        j.sequence<offer.deadline&&offer.cards.some(c=>c.id===j.cardId));
+      if(earlier||!card||!lock(offer,{intentId:i.intentId,sequence:i.sequence,cardId:card.id,optionId:String(a.optionId??card.options[0])})) return 'invalidChoice';
+      return;
+    }
+    default:return independent(s,l,ctx,i,out);
+  }
+}
+function apply(previous:LifeState,ctx:Context,i:Action|null):Result<LifeState> {
+  const s=structuredClone(previous),events:Notice[]=[],out:Result<LifeState>={state:s,events};
+  facts(s,ctx);
+  if(i) {
+    const prior=previous.receipts.find(r=>r.seatId===i.seatId&&r.intentId===i.intentId);
+    if(prior&&ctx.actor?.id===i.seatId) return prior.payload===canonical(i)?{state:previous,events:[]}: {state:previous,events:[],reject:'ID_CONFLICT'};
+    const reject=issue(s,ctx,i,out);
+    if(reject) return {state:previous,events:[],reject};
+    s.receipts.push({seatId:i.seatId,intentId:i.intentId,payload:canonical(i)});
+    return out;
+  }
+  switch(ctx.phase) {
+    case 'M0':
+      for(const l of s.lives) {
+        const seat=seatOf(ctx.world,l.id);
+        if(!seat||l.deathEventId) continue;
+        openLife(l,seat.role==='minister'||seat.role==='governor'?'scribe':'watch',events);
+        if(l.independent&&seat.factionId===neutral) {
+          seat.factionId=freeId(l);seat.weeklyActionLimit=Math.max(2,Math.min(4,seat.weeklyActionLimit));
+        }
+      }
+      break;
+    case 'W0':changeSeats(s,ctx,events);break;
+    case 'W1':arrive(s,ctx,events);break;
+    case 'W2':supply(s,ctx,out);break;
+    case 'W5':reconcile(s,ctx,events);break;
+    case 'C1':
+      if(s.lastClose!==ctx.weekIndex) {
+        settleDeaths(s,ctx,events);settleHoldings(s,ctx,events);s.lastClose=ctx.weekIndex;
+      }
+      break;
+    case 'C5':closePaths(s,ctx,events);break;
+    case 'C6':goals(s,ctx,events);break;
+  }
+  return out;
+}
+function view(s:LifeState,seat:Seat,world:Frame) {
+  const current=world.seats.find(x=>x.id===seat.id);
+  const publicView={world:s.world,biographies:s.lives.filter(l=>l.titles.length||l.deathEventId).map(l=>({characterId:l.id,
+    titles:[...l.titles],archived:!!l.deathEventId}))};
+  if(!current||current.characterId!==seat.characterId||current.factionId!==seat.factionId) return publicView;
+  const l=person(s,current.characterId);
+  if(!l||l.deathEventId) return {...publicView,mode:'observe',available:s.lives.filter(x=>available(s,world,seat.id,x.id)).map(x=>x.id)};
+  if(l.suspended) return publicView;
+  return {...publicView,mode:'active',characterId:l.id,originId:l.originId,flags:l.flags,relicIds:l.relicIds,titles:l.titles,ranks:l.ranks,
+    titleBonusPermille:l.titleBonusPermille,clues:l.clues,preset:l.preset,goalId:l.goalId,achieved:l.achieved,
+    faction:s.outcomes.find(x=>x.factionId===seat.factionId)??null,
+    interests:l.interests.filter(x=>x.seatId===seat.id),
+    offers:l.offers.filter(o=>o.seatId===seat.id).map(o=>({offerId:o.offerId,deadline:o.deadline,
+      cards:o.cards.map(c=>({id:c.id,path:c.path,requires:c.requires,options:c.options,cost:0})),
+      choice:o.answer?{cardId:o.answer.cardId,optionId:o.answer.optionId}:null})),
+    privateGold:l.gold,carriedFood:l.food,privateTroops:l.army?.unit.troopCount??0,fortId:l.fortId,
+    interim:s.holdings.filter(h=>h.interimHolderId===l.id).map(h=>({cityId:h.cityId,since:h.since,retained:h.retained!==null,
+      pending:h.petition?.seatId===seat.id}))};
+}
+export const life:Domain<LifeState>={
+  id:'life',specs,phases:['M0','W0','W1','W2','W5','C1','C4','C5','C6'],init,apply,
+  view:(s,seat,world)=>structuredClone(view(s,seat,world)),
+  totals:s=>s.lives.reduce((balance,l)=>{
+    balance.gold+=l.gold;balance.food+=l.food;
+    if(l.army) {
+      verifyRoster(l.army.unit,l.army.roster);
+      balance.people+=l.army.unit.deserted+l.army.roster.dead+l.army.roster.cohorts.reduce((n,c)=>n+c.troopCount,0);
+    }
+    return balance;
+  },{food:0,gold:0,people:0}),
+};

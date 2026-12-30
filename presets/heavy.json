@@ -1,0 +1,18 @@
+{
+  "id": "heavy",
+  "plugins": [
+    "administration",
+    "harvest",
+    "heavy-rations",
+    "field-care",
+    "siege",
+    "skirmish",
+    "initiative",
+    "tactics"
+  ],
+  "bindings": {
+    "military.ration": "heavy-rations",
+    "gameplay.initiative": "initiative",
+    "gameplay.tactics": "tactics"
+  }
+}

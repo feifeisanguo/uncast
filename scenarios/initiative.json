@@ -1,0 +1,33 @@
+{
+  "genesis": {
+    "worldId": "initiative",
+    "worldSeed": "d47-duel",
+    "randomProfile": "zero",
+    "cities": [
+      {"id":"northCity","ownerId":"north","capitalId":"northCity","agriculture":0,"commerce":0,"grain":10000,"gold":0,"cityMorale":70,"citySecurity":70,"alienation":0,"shortage":false},
+      {"id":"southCity","ownerId":"south","capitalId":"southCity","agriculture":0,"commerce":0,"grain":10000,"gold":0,"cityMorale":70,"citySecurity":70,"alienation":0,"shortage":false}
+    ],
+    "units": [
+      {"id":"A","cityId":"northCity","ownerId":"north","rationLineId":"northLine","troopCount":1000,"morale":60,"deserted":0,"routed":0},
+      {"id":"B","cityId":"southCity","ownerId":"south","rationLineId":"southLine","troopCount":1000,"morale":60,"deserted":0,"routed":0}
+    ],
+    "initiative": [
+      {"unitId":"A","recon":2,"terrainPrep":2,"commandPrep":3},
+      {"unitId":"B","recon":3,"terrainPrep":2,"commandPrep":2}
+    ],
+    "roads": [],
+    "seats": [
+      {"id":"northSeat","factionId":"north","weeklyActionLimit":3},
+      {"id":"southSeat","factionId":"south","weeklyActionLimit":3}
+    ],
+    "borders": [{"id":"plain","fromCityId":"northCity","toCityId":"southCity","terrain":"plain","distance":1}]
+  },
+  "facts": [],
+  "intents": [
+    {"intentId":"duel","seatId":"northSeat","weekIndex":1,"sequence":0,"kind":"attack","attackerUnitId":"A","targetUnitId":"B","sustain":true}
+  ],
+  "rosters": [
+    {"unitId":"A","troopType":"spear","dead":0,"cohorts":[{"id":"northMain","status":"active","troopCount":1000,"training":50,"battleCount":0}]},
+    {"unitId":"B","troopType":"spear","dead":0,"cohorts":[{"id":"southMain","status":"active","troopCount":1000,"training":50,"battleCount":0}]}
+  ]
+}

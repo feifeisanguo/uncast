@@ -1,0 +1,14 @@
+{
+  "tactics": {
+    "command": 40,
+    "techniques": [
+      {
+        "id": "drill",
+        "slot": 1,
+        "commandCost": 20,
+        "powerPermille": 1200,
+        "range": "weapon"
+      }
+    ]
+  }
+}

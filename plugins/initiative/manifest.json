@@ -1,0 +1,29 @@
+{
+  "id": "initiative",
+  "version": "1.0.0",
+  "protocolVersion": 1,
+  "description": "按侦察、地形准备和指挥准备加权计算首轮先机评分。",
+  "modules": {
+    "content": {
+      "entry": "gameplay.json"
+    },
+    "rules": {
+      "entry": "rules.json",
+      "runtime": "declarative"
+    }
+  },
+  "provides": {
+    "gameplay.initiative": "1.0.0"
+  },
+  "state": {
+    "tier": "L0"
+  },
+  "capabilities": {
+    "read": [
+      "preparation"
+    ],
+    "propose": [
+      "initiativeScore"
+    ]
+  }
+}

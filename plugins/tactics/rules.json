@@ -1,0 +1,6 @@
+[
+  {
+    "hook": "W0.tactics",
+    "op": "bindTactics"
+  }
+]

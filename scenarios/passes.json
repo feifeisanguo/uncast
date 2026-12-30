@@ -1,0 +1,29 @@
+{
+  "domains":["politics","intel","economy"],
+  "genesis":{
+    "worldId":"passes","worldSeed":"g41","randomProfile":"zero",
+    "cities":[
+      {"id":"A","ownerId":"north","capitalId":"A","agriculture":0,"commerce":0,"grain":10,"gold":10,"cityMorale":100,"citySecurity":100,"alienation":0,"shortage":false},
+      {"id":"B","ownerId":"north","capitalId":"A","agriculture":0,"commerce":0,"grain":10,"gold":10,"cityMorale":100,"citySecurity":100,"alienation":0,"shortage":false},
+      {"id":"C","ownerId":"north","capitalId":"A","agriculture":0,"commerce":0,"grain":10,"gold":10,"cityMorale":100,"citySecurity":100,"alienation":0,"shortage":false},
+      {"id":"D","ownerId":"north","capitalId":"A","agriculture":0,"commerce":0,"grain":10,"gold":10,"cityMorale":100,"citySecurity":100,"alienation":0,"shortage":false},
+      {"id":"X","ownerId":"north","capitalId":"A","agriculture":50,"commerce":0,"grain":10,"gold":10,"cityMorale":100,"citySecurity":100,"alienation":0,"shortage":false}
+    ],
+    "units":[],
+    "roads":[
+      {"id":"AB","from":"A","to":"B","terrain":"pass","penalty":0,"cost":1,"open":true},
+      {"id":"BC","from":"B","to":"C","terrain":"pass","penalty":0,"cost":1,"open":true},
+      {"id":"CD","from":"C","to":"D","terrain":"pass","penalty":0,"cost":1,"open":true},
+      {"id":"DX","from":"D","to":"X","terrain":"pass","penalty":0,"cost":1,"open":true}
+    ],
+    "seats":[
+      {"id":"ruler","characterId":"prince","factionId":"north","role":"ruler","weeklyActionLimit":6,"politics":90},
+      {"id":"prefect","characterId":"officer","factionId":"north","role":"governor","cityId":"X","weeklyActionLimit":3,"politics":100}
+    ]
+  },
+  "facts":[],
+  "intents":[
+    {"kind":"act","domain":"politics","action":"enableTrial","seatId":"ruler","intentId":"monarchy","weekIndex":0,"sequence":0,"args":{"regime":"monarchy","reserveGrant":2,"governmentClarity":80}},
+    {"kind":"act","domain":"intel","action":"profile","seatId":"prefect","intentId":"profile","weekIndex":0,"sequence":0,"args":{"fame":50,"loyalty":80,"reputation":60,"intellect":70,"discernment":false}}
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "id": "harvest",
+  "version": "1.0.0",
+  "protocolVersion": 1,
+  "description": "提供月度农商业产出系数，并把产出分到四周入城库。",
+  "modules": {
+    "content": {
+      "entry": "coefficients.json"
+    },
+    "rules": {
+      "entry": "rules.json",
+      "runtime": "declarative"
+    }
+  },
+  "state": {
+    "tier": "L0"
+  },
+  "capabilities": {
+    "read": [
+      "city"
+    ],
+    "propose": [
+      "produce"
+    ]
+  }
+}

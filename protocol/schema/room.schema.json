@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "NET-001 loopback room request v1",
+  "$comment": "One POST /room. Identity and time are host inputs, never envelope fields. Nested Intent.seatId must equal the authenticated seat. Phase, ownership, references, limits, retries and offer bindings are checked by the room.",
+  "type": "object",
+  "oneOf": [
+    {
+      "additionalProperties": false, "required": ["op", "after"],
+      "properties": {"op": {"const": "view"}, "after": {"type": "integer", "minimum": 0, "maximum": 5000}}
+    },
+    {
+      "additionalProperties": false, "required": ["op", "id", "windowId", "hash"],
+      "properties": {"op": {"const": "commit"}, "id": {"$ref": "#/$defs/id"}, "windowId": {"$ref": "#/$defs/window"}, "hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"}}
+    },
+    {
+      "additionalProperties": false, "required": ["op", "id", "windowId", "nonce", "orders"],
+      "properties": {"op": {"const": "reveal"}, "id": {"$ref": "#/$defs/id"}, "windowId": {"$ref": "#/$defs/window"}, "nonce": {"type": "string", "pattern": "^[a-zA-Z0-9_-]{22,128}$"}, "orders": {"$ref": "#/$defs/orders"}}
+    },
+    {
+      "additionalProperties": false, "required": ["op", "id", "windowId", "orders"],
+      "properties": {"op": {"const": "submit"}, "id": {"$ref": "#/$defs/id"}, "windowId": {"$ref": "#/$defs/window"}, "orders": {"$ref": "#/$defs/orders"}}
+    },
+    {
+      "additionalProperties": false, "required": ["op", "id", "windowId", "offerId", "order"],
+      "properties": {"op": {"const": "answer"}, "id": {"$ref": "#/$defs/id"}, "windowId": {"$ref": "#/$defs/window"}, "offerId": {"type": "string", "pattern": "^path\\.[0-9]{1,4}\\.[a-zA-Z0-9_.-]{1,64}$"}, "order": {"allOf": [{"$ref": "script.schema.json#/$defs/intent"}, {"oneOf": [{"properties": {"kind": {"const": "choose"}}}, {"not": {"required": ["batchId"]}, "properties": {"kind": {"const": "act"}, "domain": {"const": "life"}, "action": {"const": "choose"}}}]}]}}
+    },
+    {
+      "additionalProperties": false, "required": ["op", "id", "windowId"],
+      "properties": {"op": {"enum": ["disconnect", "return"]}, "id": {"$ref": "#/$defs/id"}, "windowId": {"$ref": "#/$defs/window"}}
+    },
+    {
+      "additionalProperties": false, "required": ["op", "id", "windowId", "targetId", "operation"],
+      "properties": {"op": {"const": "claim"}, "id": {"$ref": "#/$defs/id"}, "windowId": {"$ref": "#/$defs/window"}, "targetId": {"$ref": "#/$defs/id"}, "operation": {"enum": ["hold", "withdraw", "attack"]}}
+    }
+  ],
+  "$defs": {
+    "id": {"$ref": "script.schema.json#/$defs/id"},
+    "window": {"type": "string", "pattern": "^(?:(?:M2|M3|W0|C5)\\.[0-9]{1,4}|W4\\.[0-9]{1,4}\\.[12])$"},
+    "orders": {"type": "array", "maxItems": 32, "items": {"$ref": "script.schema.json#/$defs/intent"}}
+  }
+}

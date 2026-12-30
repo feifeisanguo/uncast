@@ -1,0 +1,34 @@
+{
+  "id": "heavy-rations",
+  "version": "1.0.0",
+  "protocolVersion": 1,
+  "description": "替换军粮供给契约的高耗粮试算方案，每千人每周需 40 粮。",
+  "modules": {
+    "content": {
+      "entry": "coefficients.json"
+    },
+    "rules": {
+      "entry": "rules.json",
+      "runtime": "declarative"
+    }
+  },
+  "state": {
+    "tier": "L0"
+  },
+  "capabilities": {
+    "read": [
+      "unit"
+    ],
+    "propose": [
+      "feed"
+    ]
+  },
+  "provides": {
+    "military.ration": "1.0.0"
+  },
+  "dependencies": {
+    "requires": {
+      "harvest": "1.0.0"
+    }
+  }
+}

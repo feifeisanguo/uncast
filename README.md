@@ -1,0 +1,82 @@
+# 未落 Uncast · Draft 4 统一模拟内核
+
+这是 **Bun 1.5.0 + TypeScript 7.1.2（原生 tsc，strict，`target: ES2026`）的无界面验证原型**，不是游戏发行版。`package.json` 与唯一 `bun.lock` 精确锁定编译器版本；`bun run typecheck` 单独执行真实类型检查，不将其视为 Bun 运行时附带的语法处理。目标是先让领域规则进入同一个确定性阶段调度器，再以同一输入、锁、事件和快照约束未来 Rust 实现。
+
+协作者从 [AGENTS.md](AGENTS.md) → [架构决策](docs/architecture.md) → [插件规范](plugins/AGENTS.md) → [规则总表](docs/rules/00-overview.md) 开始。规则仍为 v2.1 Draft 3 的 117 条规格；Draft 4 是实现轮次，不表示 117 条全部完成。
+
+## 从项目根目录运行
+
+```sh
+bun install --frozen-lockfile --ignore-scripts
+bun run verify
+bun run simulate
+bun run simulate --scenario season --months 3 --trace
+bun run simulate --scenario dockyard --steps 12
+bun run simulate --scenario founding --preset anchored --months 3
+bun run simulate --scenario almanac --preset weather --months 3
+bun run coverage
+bun run simulate --scenario reserve
+bun run simulate --scenario reserve --preset heavy
+bun run simulate --scenario relief --trace
+bun run simulate --scenario campaign --months 4 --trace
+bun run simulate --scenario field-care
+bun run simulate --scenario conquest --preset chronicled --trace
+bun run simulate --scenario exchange
+bun run simulate --scenario court --months 3 --seat commander
+bun run simulate --scenario frontier --trace
+bun run simulate --scenario weather --preset weather
+bun run lab --cities 12 --people 72 --factions 3 --months 12 --seed d4.test --repeat 2
+bun run simulate --seat observer
+bun run simulate --lock
+```
+
+`verify` 仅在 Bun 1.5.0 下运行 strict 类型检查（TypeScript 7.1.2，`target: ES2026`）、Bun 测试、依赖边界扫描、54 组剧本与预设组合重复执行和 12 月恢复对照；不再调用 Node.js 或 Deno。`tsconfig.json` 的 ES2026 只影响类型检查编译目标，运行与验收统一使用 Bun。边界扫描只是静态提示，不等于安全隔离。仅开发依赖 TypeScript 与 Bun 类型；无第三方权威运行时。
+
+| 输入                                    | 对照（无特别说明为 standard）                                                                           |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| [ford](scenarios/ford.json)             | 两路相继中断又恢复，不自动运粮；C 城 100→96 人，逃 4，士气 46，离心 19→24                               |
+| [reserve](scenarios/reserve.json)       | 同样战况，C 初粮 9，第三周足付恰好吃完，末士气 64、在列 100；换 heavy 耗率后 96、58                     |
+| [relief](scenarios/relief.json)         | 线路不封，第一周派 12 粮，第三周入库；末 C 库 6、100 人、士气 58                                        |
+| [skirmish](scenarios/skirmish.json)     | 相邻敌对城兵种有克制，攻击令耗 1 WAL；W4 攻方枪击骑后遭反击，91/88 在列，死 3/4、伤 6/8，100 人军籍守恒 |
+| [veteran](scenarios/veteran.json)       | 连续两周接战，幸存主动批次从常规升老兵；末在列 83/77、累计阵亡 5/7、伤 12/16                            |
+| [campaign](scenarios/campaign.json)     | 一次持续令，第一月末双方在列 71/58、尚未授记。跑满四个月可见第 13 回合战终                              |
+| [field-care](scenarios/field-care.json) | 单轮后照护 6/8 名伤员，北方另休整一周；第四周 W0 在列 97/96，士气 57/70                                 |
+| [conquest](scenarios/conquest.json)     | 先清守军、再拆门、再判市街；月内变军管，C1 移交行政与法理，C6 可见                                      |
+| [exchange](scenarios/exchange.json)     | 追击后 3 死 6 伤 2 俘、89 溃；赎金 15，另训 100 人，第四周返队 91 人                                    |
+| [frontier](scenarios/frontier.json)     | 空脚本，两名自动席按各自视图生成混编远射、征兵指令                                                      |
+| [court](scenarios/court.json)           | 双向停战，调查与延迟公示，第二月扣信义，第三月私有选答                                                  |
+| [season](scenarios/season.json)         | 八域同开；三个月内退役、再征、履约、行军、战斗、撤离、季末选答                                          |
+| [dockyard](scenarios/dockyard.json)     | 地域、整组设施和科技准入；55 人整单扣 10 金、1 信                                                       |
+| [founding](scenarios/founding.json)     | 在野暂控两次月结、100 人自立、周界授职                                                                  |
+| [almanac](scenarios/almanac.json)       | weather 预设，full 档整季行市与命途使用登记点                                                           |
+| [weather](scenarios/weather.json)       | 仅搭配 weather 预设试运行 full 档私有天气观测，未注册随机系统拒绝加载                                   |
+
+`--input <文件>` 使用自定义 [Script](protocol/schema/script.schema.json)，替代 `--scenario`。`--months N` 从当前游标再推进 N×39 步，`--steps N` 按阶段步进，两者互斥。无参数初跑 1 个月，恢复默认 0 步。原型每份档案最多重演 39000 步，面向小样本验证。大档恢复成本随历史增长。
+
+```sh
+bun run simulate --steps 19 --save checkpoint.json
+bun run simulate --resume checkpoint.json --steps 20 --trace
+```
+
+只有显式 `--save` 才建文件，已存在则拒绝覆盖。存档保留创世、脚本、锁、提交和游标，从头重演校验，非增量数据库。月内任意阶段可恢复；未完成候选不发布，重放重建。换预设恢复会被拒绝。`--trace`、`--lock`、默认全局摘要及存档都属开发端，不向玩家提供。`--seat` 是固定阵营的最小只读投影演示，不是认证机制；测试输入是可信场景，不允许客户端提交任意世界事实。摘要用于一致性检查，不证明来源可信。
+
+## 插件与贡献
+
+- `plugins/*/manifest.json` 是唯一发现入口，目录无功能分区；每个清单必填 `description`，为非空单行文本（≤1000 码点、首尾无空白），供人了解用途，不参与授权。`harvest`、`quartermaster`、`siege`、`administration`、`skirmish`、`field-care`、`initiative`、`tactics` 组成 [standard](presets/standard.json)；[heavy](presets/heavy.json) 改选 `heavy-rations` 实现同一 `military.ration` 契约，千人周粮 30→40。用 `--lock` 查看实际拓扑、精确版本、内容摘要和绑定。未选包也会被检查基本合法性。
+- 新增一个供给组合：以 [quartermaster](plugins/quartermaster/manifest.json) 为格式参考，在插件根目录创建同级独立目录，设置唯一 id、精确版本和独立 JSON，调整 `grainPerThousand`；新增预设替换原提供者和 binding，运行 `bun run simulate --scenario reserve --preset <新预设>`。既有执行槽不需要改内核名单，两个供给槽实现不能同时启用。
+- [清单 Schema](protocol/schema/plugin.schema.json) 说明元数据与 `$defs`；[运行协议](protocol/model.ts) 和 [输入校验](protocol/validate.ts) 另做身份与引用检查。只允许已实现的 L0 操作、L1 私有观测登记、L2 自有计数字段与 L3 固定边界声明。依赖版本精确匹配，不自动下载，不读取任意执行脚本。规则目录、历史试算和实际代码的职责见 [架构](docs/architecture.md)。
+
+- [chronicled](presets/chronicled.json) 选择 field-journal，仅汇总提交窗口允许的事件；[weather](presets/weather.json) 选择 weather-watch，按登记表记录天气。均为声明式数据，不执行外部脚本。
+
+- [anchored](presets/anchored.json) 绑定 era-anchor，固定时钟契约，不允许动态执行代码。跨纪元封印、SQLite 与有限热换见[存档示例](docs/validation/d45-era.md)。
+
+## 当前无界面版本 d4.8
+
+- 领域写集、读授权与插件边界见[架构](docs/architecture.md)。`standard` 默认组合[先机权重](plugins/initiative/gameplay.json)与[战术目录](plugins/tactics/gameplay.json)，`fieldcraft` 改用[双槽包](plugins/fieldcraft/gameplay.json)。同一个 `initiative` 剧本执行 `bun run simulate --scenario initiative --steps 19` 和追加 `--preset fieldcraft` 对照，首轮分别为 900/910、900/900。缺少启用玩法的绑定会拒绝创世。
+- `bun test tests/slices.test.ts tests/queries.test.ts tests/gameplay.test.ts` 检查局部复制、跨域查询与换包。
+
+- [争先与交替差分](docs/validation/d47-initiative.md) · [117 条规则与 44 个黄金用例证据](docs/validation/d46-coverage.md) · [早期八域范围](docs/validation/d4-5.md)。只做 Bun + TypeScript，Rust 保留为远期目标。没有图形界面。
+- 通过脚本 domains 显式开启 economy、intel、life、politics、registry、tactics、treaties、war。旧剧本可以重新创世；d4.8 拒绝旧版单版本快照，不改写旧档。各域进入同一周月提交和恢复流程，不另建独立模拟世界。
+- 运行 `bun run simulate --scenario initiative --months 8` 检查首轮争先与后续交替。新试验由 `genesis.initiative` 显式开启；未配置时保留固定攻先历史对照。
+- [本机多人房间与截止窗口](docs/validation/d45-room.md) 需宿主提供独立席位绑定，仅回环，不对外部署。[离线批量实验](docs/validation/d4-lab.md) 仍用于基础负载对照，不代表每个席位均独立战略决策。
+- [d4.4 记录](docs/validation/d4-4.md) 和更早版本仅为历史依据，功能范围以本版实测为准。

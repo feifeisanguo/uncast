@@ -1,0 +1,20 @@
+{
+  "id": "anchored",
+  "plugins": [
+    "administration",
+    "harvest",
+    "quartermaster",
+    "field-care",
+    "siege",
+    "skirmish",
+    "field-journal",
+    "era-anchor",
+    "initiative",
+    "tactics"
+  ],
+  "bindings": {
+    "military.ration": "quartermaster",
+    "gameplay.initiative": "initiative",
+    "gameplay.tactics": "tactics"
+  }
+}

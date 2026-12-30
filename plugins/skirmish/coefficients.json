@@ -1,0 +1,5 @@
+{
+  "baseDamagePermille": 100,
+  "deadPermille": 300,
+  "woundedPermille": 700
+}

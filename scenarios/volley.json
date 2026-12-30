@@ -1,0 +1,629 @@
+{
+  "domains": [
+    "registry",
+    "economy",
+    "war"
+  ],
+  "genesis": {
+    "worldId": "volley",
+    "worldSeed": "bridge",
+    "randomProfile": "zero",
+    "cities": [
+      {
+        "id": "B",
+        "ownerId": "north",
+        "capitalId": "B",
+        "agriculture": 0,
+        "commerce": 0,
+        "grain": 100,
+        "gold": 100,
+        "cityMorale": 70,
+        "citySecurity": 70,
+        "alienation": 0,
+        "shortage": false
+      },
+      {
+        "id": "C",
+        "ownerId": "north",
+        "capitalId": "B",
+        "agriculture": 0,
+        "commerce": 0,
+        "grain": 100,
+        "gold": 50,
+        "cityMorale": 70,
+        "citySecurity": 70,
+        "alienation": 0,
+        "shortage": false
+      },
+      {
+        "id": "E",
+        "ownerId": "south",
+        "capitalId": "E",
+        "agriculture": 0,
+        "commerce": 0,
+        "grain": 100,
+        "gold": 100,
+        "cityMorale": 70,
+        "citySecurity": 70,
+        "alienation": 0,
+        "shortage": false
+      }
+    ],
+    "roads": [
+      {
+        "id": "BC",
+        "from": "B",
+        "to": "C",
+        "open": true,
+        "cost": 1,
+        "penalty": 0
+      }
+    ],
+    "borders": [
+      {
+        "id": "front",
+        "fromCityId": "E",
+        "toCityId": "C",
+        "distance": 1
+      }
+    ],
+    "seats": [
+      {
+        "id": "n",
+        "factionId": "north",
+        "characterId": "n.ruler",
+        "role": "ruler",
+        "weeklyActionLimit": 5
+      },
+      {
+        "id": "s",
+        "factionId": "south",
+        "characterId": "s.ruler",
+        "role": "ruler",
+        "weeklyActionLimit": 5
+      }
+    ],
+    "units": [
+      {
+        "id": "u00",
+        "ownerId": "north",
+        "cityId": "C",
+        "rationLineId": "north.line",
+        "forceId": "north.column",
+        "morale": 70,
+        "troopCount": 5,
+        "routed": 0,
+        "deserted": 0
+      },
+      {
+        "id": "u01",
+        "ownerId": "north",
+        "cityId": "C",
+        "rationLineId": "north.line",
+        "forceId": "north.column",
+        "morale": 70,
+        "troopCount": 5,
+        "routed": 0,
+        "deserted": 0
+      },
+      {
+        "id": "u02",
+        "ownerId": "north",
+        "cityId": "C",
+        "rationLineId": "north.line",
+        "forceId": "north.column",
+        "morale": 70,
+        "troopCount": 5,
+        "routed": 0,
+        "deserted": 0
+      },
+      {
+        "id": "u03",
+        "ownerId": "north",
+        "cityId": "C",
+        "rationLineId": "north.line",
+        "forceId": "north.column",
+        "morale": 70,
+        "troopCount": 5,
+        "routed": 0,
+        "deserted": 0
+      },
+      {
+        "id": "u04",
+        "ownerId": "north",
+        "cityId": "C",
+        "rationLineId": "north.line",
+        "forceId": "north.column",
+        "morale": 70,
+        "troopCount": 5,
+        "routed": 0,
+        "deserted": 0
+      },
+      {
+        "id": "u05",
+        "ownerId": "north",
+        "cityId": "C",
+        "rationLineId": "north.line",
+        "forceId": "north.column",
+        "morale": 70,
+        "troopCount": 5,
+        "routed": 0,
+        "deserted": 0
+      },
+      {
+        "id": "u06",
+        "ownerId": "north",
+        "cityId": "C",
+        "rationLineId": "north.line",
+        "forceId": "north.column",
+        "morale": 70,
+        "troopCount": 5,
+        "routed": 0,
+        "deserted": 0
+      },
+      {
+        "id": "u07",
+        "ownerId": "north",
+        "cityId": "C",
+        "rationLineId": "north.line",
+        "forceId": "north.column",
+        "morale": 70,
+        "troopCount": 5,
+        "routed": 0,
+        "deserted": 0
+      },
+      {
+        "id": "u08",
+        "ownerId": "north",
+        "cityId": "C",
+        "rationLineId": "north.line",
+        "forceId": "north.column",
+        "morale": 70,
+        "troopCount": 5,
+        "routed": 0,
+        "deserted": 0
+      },
+      {
+        "id": "u09",
+        "ownerId": "north",
+        "cityId": "C",
+        "rationLineId": "north.line",
+        "forceId": "north.column",
+        "morale": 70,
+        "troopCount": 5,
+        "routed": 0,
+        "deserted": 0
+      },
+      {
+        "id": "u10",
+        "ownerId": "north",
+        "cityId": "C",
+        "rationLineId": "north.line",
+        "forceId": "north.column",
+        "morale": 70,
+        "troopCount": 5,
+        "routed": 0,
+        "deserted": 0
+      },
+      {
+        "id": "u11",
+        "ownerId": "north",
+        "cityId": "C",
+        "rationLineId": "north.line",
+        "forceId": "north.column",
+        "morale": 70,
+        "troopCount": 5,
+        "routed": 0,
+        "deserted": 0
+      },
+      {
+        "id": "u12",
+        "ownerId": "north",
+        "cityId": "C",
+        "rationLineId": "north.line",
+        "forceId": "north.column",
+        "morale": 70,
+        "troopCount": 5,
+        "routed": 0,
+        "deserted": 0
+      },
+      {
+        "id": "u13",
+        "ownerId": "north",
+        "cityId": "C",
+        "rationLineId": "north.line",
+        "forceId": "north.column",
+        "morale": 70,
+        "troopCount": 5,
+        "routed": 0,
+        "deserted": 0
+      },
+      {
+        "id": "u14",
+        "ownerId": "north",
+        "cityId": "C",
+        "rationLineId": "north.line",
+        "forceId": "north.column",
+        "morale": 70,
+        "troopCount": 5,
+        "routed": 0,
+        "deserted": 0
+      },
+      {
+        "id": "u15",
+        "ownerId": "north",
+        "cityId": "C",
+        "rationLineId": "north.line",
+        "forceId": "north.column",
+        "morale": 70,
+        "troopCount": 5,
+        "routed": 0,
+        "deserted": 0
+      },
+      {
+        "id": "u16",
+        "ownerId": "north",
+        "cityId": "C",
+        "rationLineId": "north.line",
+        "forceId": "north.column",
+        "morale": 70,
+        "troopCount": 5,
+        "routed": 0,
+        "deserted": 0
+      },
+      {
+        "id": "u17",
+        "ownerId": "north",
+        "cityId": "C",
+        "rationLineId": "north.line",
+        "forceId": "north.column",
+        "morale": 70,
+        "troopCount": 5,
+        "routed": 0,
+        "deserted": 0
+      },
+      {
+        "id": "u18",
+        "ownerId": "north",
+        "cityId": "C",
+        "rationLineId": "north.line",
+        "forceId": "north.column",
+        "morale": 70,
+        "troopCount": 5,
+        "routed": 0,
+        "deserted": 0
+      },
+      {
+        "id": "u19",
+        "ownerId": "north",
+        "cityId": "C",
+        "rationLineId": "north.line",
+        "forceId": "north.column",
+        "morale": 70,
+        "troopCount": 5,
+        "routed": 0,
+        "deserted": 0
+      },
+      {
+        "id": "column",
+        "ownerId": "south",
+        "cityId": "E",
+        "rationLineId": "south.line",
+        "forceId": "south.army",
+        "morale": 70,
+        "troopCount": 100,
+        "routed": 0,
+        "deserted": 0
+      }
+    ]
+  },
+  "rosters": [
+    {
+      "unitId": "u00",
+      "troopType": "spear",
+      "dead": 0,
+      "cohorts": [
+        {
+          "id": "batch.u00",
+          "status": "active",
+          "training": 50,
+          "battleCount": 0,
+          "troopCount": 5
+        }
+      ]
+    },
+    {
+      "unitId": "u01",
+      "troopType": "spear",
+      "dead": 0,
+      "cohorts": [
+        {
+          "id": "batch.u01",
+          "status": "active",
+          "training": 50,
+          "battleCount": 0,
+          "troopCount": 5
+        }
+      ]
+    },
+    {
+      "unitId": "u02",
+      "troopType": "spear",
+      "dead": 0,
+      "cohorts": [
+        {
+          "id": "batch.u02",
+          "status": "active",
+          "training": 50,
+          "battleCount": 0,
+          "troopCount": 5
+        }
+      ]
+    },
+    {
+      "unitId": "u03",
+      "troopType": "spear",
+      "dead": 0,
+      "cohorts": [
+        {
+          "id": "batch.u03",
+          "status": "active",
+          "training": 50,
+          "battleCount": 0,
+          "troopCount": 5
+        }
+      ]
+    },
+    {
+      "unitId": "u04",
+      "troopType": "spear",
+      "dead": 0,
+      "cohorts": [
+        {
+          "id": "batch.u04",
+          "status": "active",
+          "training": 50,
+          "battleCount": 0,
+          "troopCount": 5
+        }
+      ]
+    },
+    {
+      "unitId": "u05",
+      "troopType": "spear",
+      "dead": 0,
+      "cohorts": [
+        {
+          "id": "batch.u05",
+          "status": "active",
+          "training": 50,
+          "battleCount": 0,
+          "troopCount": 5
+        }
+      ]
+    },
+    {
+      "unitId": "u06",
+      "troopType": "spear",
+      "dead": 0,
+      "cohorts": [
+        {
+          "id": "batch.u06",
+          "status": "active",
+          "training": 50,
+          "battleCount": 0,
+          "troopCount": 5
+        }
+      ]
+    },
+    {
+      "unitId": "u07",
+      "troopType": "spear",
+      "dead": 0,
+      "cohorts": [
+        {
+          "id": "batch.u07",
+          "status": "active",
+          "training": 50,
+          "battleCount": 0,
+          "troopCount": 5
+        }
+      ]
+    },
+    {
+      "unitId": "u08",
+      "troopType": "spear",
+      "dead": 0,
+      "cohorts": [
+        {
+          "id": "batch.u08",
+          "status": "active",
+          "training": 50,
+          "battleCount": 0,
+          "troopCount": 5
+        }
+      ]
+    },
+    {
+      "unitId": "u09",
+      "troopType": "spear",
+      "dead": 0,
+      "cohorts": [
+        {
+          "id": "batch.u09",
+          "status": "active",
+          "training": 50,
+          "battleCount": 0,
+          "troopCount": 5
+        }
+      ]
+    },
+    {
+      "unitId": "u10",
+      "troopType": "spear",
+      "dead": 0,
+      "cohorts": [
+        {
+          "id": "batch.u10",
+          "status": "active",
+          "training": 50,
+          "battleCount": 0,
+          "troopCount": 5
+        }
+      ]
+    },
+    {
+      "unitId": "u11",
+      "troopType": "spear",
+      "dead": 0,
+      "cohorts": [
+        {
+          "id": "batch.u11",
+          "status": "active",
+          "training": 50,
+          "battleCount": 0,
+          "troopCount": 5
+        }
+      ]
+    },
+    {
+      "unitId": "u12",
+      "troopType": "spear",
+      "dead": 0,
+      "cohorts": [
+        {
+          "id": "batch.u12",
+          "status": "active",
+          "training": 50,
+          "battleCount": 0,
+          "troopCount": 5
+        }
+      ]
+    },
+    {
+      "unitId": "u13",
+      "troopType": "spear",
+      "dead": 0,
+      "cohorts": [
+        {
+          "id": "batch.u13",
+          "status": "active",
+          "training": 50,
+          "battleCount": 0,
+          "troopCount": 5
+        }
+      ]
+    },
+    {
+      "unitId": "u14",
+      "troopType": "spear",
+      "dead": 0,
+      "cohorts": [
+        {
+          "id": "batch.u14",
+          "status": "active",
+          "training": 50,
+          "battleCount": 0,
+          "troopCount": 5
+        }
+      ]
+    },
+    {
+      "unitId": "u15",
+      "troopType": "spear",
+      "dead": 0,
+      "cohorts": [
+        {
+          "id": "batch.u15",
+          "status": "active",
+          "training": 50,
+          "battleCount": 0,
+          "troopCount": 5
+        }
+      ]
+    },
+    {
+      "unitId": "u16",
+      "troopType": "spear",
+      "dead": 0,
+      "cohorts": [
+        {
+          "id": "batch.u16",
+          "status": "active",
+          "training": 50,
+          "battleCount": 0,
+          "troopCount": 5
+        }
+      ]
+    },
+    {
+      "unitId": "u17",
+      "troopType": "spear",
+      "dead": 0,
+      "cohorts": [
+        {
+          "id": "batch.u17",
+          "status": "active",
+          "training": 50,
+          "battleCount": 0,
+          "troopCount": 5
+        }
+      ]
+    },
+    {
+      "unitId": "u18",
+      "troopType": "spear",
+      "dead": 0,
+      "cohorts": [
+        {
+          "id": "batch.u18",
+          "status": "active",
+          "training": 50,
+          "battleCount": 0,
+          "troopCount": 5
+        }
+      ]
+    },
+    {
+      "unitId": "u19",
+      "troopType": "spear",
+      "dead": 0,
+      "cohorts": [
+        {
+          "id": "batch.u19",
+          "status": "active",
+          "training": 50,
+          "battleCount": 0,
+          "troopCount": 5
+        }
+      ]
+    },
+    {
+      "unitId": "column",
+      "troopType": "spear",
+      "dead": 0,
+      "cohorts": [
+        {
+          "id": "S1",
+          "status": "active",
+          "training": 50,
+          "battleCount": 0,
+          "troopCount": 100
+        }
+      ]
+    }
+  ],
+  "facts": [],
+  "intents": [
+    {
+      "kind": "attack",
+      "seatId": "n",
+      "intentId": "coordinated",
+      "weekIndex": 0,
+      "sequence": 0,
+      "attackerUnitId": "u00",
+      "targetUnitId": "column",
+      "forceId": "north.column"
+    }
+  ]
+}

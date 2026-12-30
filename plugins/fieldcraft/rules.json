@@ -1,0 +1,10 @@
+[
+  {
+    "hook": "W4.initiative",
+    "op": "scoreInitiative"
+  },
+  {
+    "hook": "W0.tactics",
+    "op": "bindTactics"
+  }
+]

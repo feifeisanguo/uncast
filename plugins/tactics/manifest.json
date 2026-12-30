@@ -1,0 +1,29 @@
+{
+  "id": "tactics",
+  "version": "1.0.0",
+  "protocolVersion": 1,
+  "description": "提供起始指挥及依兵种射程施放的演练战法。",
+  "modules": {
+    "content": {
+      "entry": "gameplay.json"
+    },
+    "rules": {
+      "entry": "rules.json",
+      "runtime": "declarative"
+    }
+  },
+  "provides": {
+    "gameplay.tactics": "1.0.0"
+  },
+  "state": {
+    "tier": "L0"
+  },
+  "capabilities": {
+    "read": [
+      "troopType"
+    ],
+    "propose": [
+      "tacticalProfile"
+    ]
+  }
+}

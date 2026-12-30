@@ -1,0 +1,17 @@
+{
+  "id": "fieldcraft",
+  "plugins": [
+    "administration",
+    "harvest",
+    "quartermaster",
+    "field-care",
+    "siege",
+    "skirmish",
+    "fieldcraft"
+  ],
+  "bindings": {
+    "military.ration": "quartermaster",
+    "gameplay.initiative": "fieldcraft",
+    "gameplay.tactics": "fieldcraft"
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "domains":["war","treaties","economy","politics"],
+  "genesis":{
+    "worldId":"recapture","worldSeed":"bridge","randomProfile":"zero",
+    "cities":[
+      {"id":"B","ownerId":"north","capitalId":"B","agriculture":0,"commerce":0,"grain":100,"gold":100,"cityMorale":70,"citySecurity":70,"alienation":0,"shortage":false},
+      {"id":"C","ownerId":"north","capitalId":"B","agriculture":0,"commerce":0,"grain":5,"gold":50,"cityMorale":70,"citySecurity":70,"alienation":0,"shortage":false},
+      {"id":"E","ownerId":"south","capitalId":"E","agriculture":0,"commerce":0,"grain":100,"gold":100,"cityMorale":70,"citySecurity":70,"alienation":0,"shortage":false}
+    ],
+    "roads":[{"id":"BC","from":"B","to":"C","open":true,"cost":1,"penalty":0},{"id":"EC","from":"E","to":"C","open":true,"cost":1,"penalty":0}],
+    "borders":[{"id":"front","fromCityId":"E","toCityId":"C","distance":1}],
+    "seats":[{"id":"n","factionId":"north","characterId":"n.ruler","role":"ruler","weeklyActionLimit":5},{"id":"s","factionId":"south","characterId":"s.ruler","role":"ruler","weeklyActionLimit":5}],
+    "units":[
+      {"id":"relief","ownerId":"north","cityId":"B","rationLineId":"north.line","forceId":"north.army","morale":70,"troopCount":100,"routed":0,"deserted":0},
+      {"id":"column","ownerId":"south","cityId":"E","rationLineId":"south.line","forceId":"south.army","morale":70,"troopCount":100,"routed":0,"deserted":0}
+    ]
+  },
+  "rosters":[
+    {"unitId":"relief","troopType":"spear","dead":0,"cohorts":[{"id":"N1","status":"active","training":50,"battleCount":0,"troopCount":100}]},
+    {"unitId":"column","troopType":"cavalry","dead":0,"cohorts":[{"id":"S1","status":"active","training":50,"battleCount":0,"troopCount":100}]}
+  ],
+  "facts":[],
+  "intents":[
+    {"weekIndex":1,"seatId":"s","sequence":0,"intentId":"besiege","kind":"act","domain":"war","action":"siege","args":{"unitId":"column","cityId":"C","method":"persuade","encirclement":70}},
+    {"weekIndex":1,"seatId":"n","sequence":0,"intentId":"yield","kind":"act","domain":"war","action":"openGate","args":{"cityId":"C","factionId":"south","method":"persuade"}},
+    {"weekIndex":1,"seatId":"n","sequence":1,"intentId":"preLoss","kind":"sendGrain","fromCityId":"B","toCityId":"C","amount":4},
+    {"weekIndex":2,"seatId":"s","sequence":0,"intentId":"occupierSupply","kind":"sendGrain","fromCityId":"E","toCityId":"C","amount":7},
+    {"weekIndex":2,"seatId":"n","sequence":1,"intentId":"formerOwner","kind":"sendGrain","fromCityId":"B","toCityId":"C","amount":9},
+    {"weekIndex":2,"seatId":"s","sequence":1,"intentId":"seizeStock","kind":"sendGrain","fromCityId":"C","toCityId":"E","amount":2},
+    {"weekIndex":3,"seatId":"n","sequence":0,"intentId":"retake","kind":"act","domain":"war","action":"siege","args":{"unitId":"relief","cityId":"C","method":"insider","encirclement":70}},
+    {"weekIndex":3,"seatId":"s","sequence":0,"intentId":"yieldBack","kind":"act","domain":"war","action":"openGate","args":{"cityId":"C","factionId":"north","method":"insider"}}
+  ]
+}

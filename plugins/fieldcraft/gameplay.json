@@ -1,0 +1,19 @@
+{
+  "initiative": {
+    "recon": 1,
+    "terrainPrep": 3,
+    "commandPrep": 1
+  },
+  "tactics": {
+    "command": 60,
+    "techniques": [
+      {
+        "id": "drill",
+        "slot": 1,
+        "commandCost": 40,
+        "powerPermille": 1500,
+        "range": "weapon"
+      }
+    ]
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "id": "fieldcraft",
+  "version": "1.0.0",
+  "protocolVersion": 1,
+  "description": "野战试验：提高地形准备权重，提供更高起始指挥和高消耗演练战法。",
+  "modules": {
+    "content": {
+      "entry": "gameplay.json"
+    },
+    "rules": {
+      "entry": "rules.json",
+      "runtime": "declarative"
+    }
+  },
+  "provides": {
+    "gameplay.initiative": "1.0.0",
+    "gameplay.tactics": "1.0.0"
+  },
+  "state": {
+    "tier": "L0"
+  },
+  "capabilities": {
+    "read": [
+      "preparation",
+      "troopType"
+    ],
+    "propose": [
+      "initiativeScore",
+      "tacticalProfile"
+    ]
+  }
+}

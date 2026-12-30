@@ -1,0 +1,13 @@
+{
+  "id": "field-journal",
+  "version": "1.0.0",
+  "protocolVersion": 1,
+  "description": "按周记录战斗、照护、补给与陷城事件次数，按月记录离心与控制权结算次数，不改变世界账本。",
+  "modules": {"counters": {"entry": "counters.json"}},
+  "state": {
+    "tier": "L2",
+    "version": 1,
+    "ownedFields": ["alienation", "attrition", "battleEnded", "battleResolved", "battleRound", "careProgress", "cityTaken", "controlSettled", "fed", "produced", "rejoined", "rested"]
+  },
+  "capabilities": {"read": ["events"], "propose": ["count"]}
+}

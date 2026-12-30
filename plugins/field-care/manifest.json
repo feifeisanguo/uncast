@@ -1,0 +1,10 @@
+{
+  "id": "field-care",
+  "version": "1.0.0",
+  "protocolVersion": 1,
+  "description": "在安全驻地按周休整、治疗伤兵和收拢溃兵；照护需要口粮，归队按批核销军费。",
+  "modules": {"rules": {"entry": "rules.json", "runtime": "declarative"}},
+  "dependencies": {"requires": {"siege": "1.0.0"}, "contracts": {"military.ration": "1.0.0"}},
+  "state": {"tier": "L0"},
+  "capabilities": {"read": ["unit"], "propose": ["care"]}
+}

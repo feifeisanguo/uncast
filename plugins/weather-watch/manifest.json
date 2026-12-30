@@ -1,0 +1,9 @@
+{
+  "id": "weather-watch",
+  "version": "1.0.0",
+  "protocolVersion": 1,
+  "description": "每周 W5 私下记录天气观测。零档和低档按固定年历，完整档按登记点取样，不影响粮食、伤害或随机档位。",
+  "modules": {"rolls": {"entry": "rolls.json"}},
+  "state": {"tier": "L1"},
+  "capabilities": {"read": ["calendar"], "propose": ["observeWeather"]}
+}

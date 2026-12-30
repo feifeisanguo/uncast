@@ -1,0 +1,26 @@
+{
+  "id": "skirmish",
+  "version": "1.0.0",
+  "protocolVersion": 1,
+  "description": "提供单兵种边境接战的伤害、克制与死伤系数，并记录幸存批次的参战履历。",
+  "modules": {
+    "content": {
+      "entry": "coefficients.json"
+    },
+    "rules": {
+      "entry": "rules.json",
+      "runtime": "declarative"
+    }
+  },
+  "state": {
+    "tier": "L0"
+  },
+  "capabilities": {
+    "read": [
+      "unit"
+    ],
+    "propose": [
+      "battle"
+    ]
+  }
+}

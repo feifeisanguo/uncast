@@ -1,0 +1,18 @@
+{
+  "id": "standard",
+  "plugins": [
+    "administration",
+    "harvest",
+    "quartermaster",
+    "field-care",
+    "siege",
+    "skirmish",
+    "initiative",
+    "tactics"
+  ],
+  "bindings": {
+    "military.ration": "quartermaster",
+    "gameplay.initiative": "initiative",
+    "gameplay.tactics": "tactics"
+  }
+}

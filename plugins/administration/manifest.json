@@ -1,0 +1,28 @@
+{
+  "id": "administration",
+  "version": "1.0.0",
+  "protocolVersion": 1,
+  "description": "计算每座城市的周度治理压力，并在月末合并离心度。",
+  "modules": {
+    "rules": {
+      "entry": "rules.json",
+      "runtime": "declarative"
+    }
+  },
+  "state": {
+    "tier": "L0"
+  },
+  "capabilities": {
+    "read": [
+      "city"
+    ],
+    "propose": [
+      "alienation"
+    ]
+  },
+  "dependencies": {
+    "requires": {
+      "siege": "1.0.0"
+    }
+  }
+}

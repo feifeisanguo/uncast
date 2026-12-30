@@ -1,0 +1,507 @@
+{
+  "genesis": {
+    "worldId": "season",
+    "worldSeed": "trial-01",
+    "randomProfile": "zero",
+    "cities": [
+      {
+        "id": "A",
+        "ownerId": "north",
+        "capitalId": "A",
+        "agriculture": 50,
+        "commerce": 25,
+        "grain": 500,
+        "gold": 500,
+        "cityMorale": 70,
+        "citySecurity": 70,
+        "alienation": 0,
+        "shortage": false,
+        "populationPersons": 50500
+      },
+      {
+        "id": "B",
+        "ownerId": "north",
+        "capitalId": "A",
+        "agriculture": 0,
+        "commerce": 0,
+        "grain": 500,
+        "gold": 500,
+        "cityMorale": 70,
+        "citySecurity": 70,
+        "alienation": 0,
+        "shortage": false,
+        "populationPersons": 50500
+      },
+      {
+        "id": "C",
+        "ownerId": "north",
+        "capitalId": "A",
+        "agriculture": 0,
+        "commerce": 0,
+        "grain": 500,
+        "gold": 500,
+        "cityMorale": 70,
+        "citySecurity": 70,
+        "alienation": 19,
+        "shortage": false,
+        "populationPersons": 50500
+      },
+      {
+        "id": "D",
+        "ownerId": "north",
+        "capitalId": "A",
+        "agriculture": 0,
+        "commerce": 0,
+        "grain": 500,
+        "gold": 500,
+        "cityMorale": 70,
+        "citySecurity": 70,
+        "alienation": 0,
+        "shortage": false,
+        "populationPersons": 50500
+      },
+      {
+        "id": "E",
+        "ownerId": "south",
+        "capitalId": "E",
+        "agriculture": 0,
+        "commerce": 0,
+        "grain": 500,
+        "gold": 500,
+        "cityMorale": 70,
+        "citySecurity": 70,
+        "alienation": 0,
+        "shortage": false,
+        "populationPersons": 50500
+      }
+    ],
+    "roads": [
+      {
+        "id": "AB",
+        "from": "A",
+        "to": "B",
+        "cost": 1,
+        "penalty": 40,
+        "open": true
+      },
+      {
+        "id": "BC",
+        "from": "B",
+        "to": "C",
+        "cost": 1,
+        "penalty": 0,
+        "open": true
+      },
+      {
+        "id": "AD",
+        "from": "A",
+        "to": "D",
+        "cost": 2,
+        "penalty": 30,
+        "open": true
+      },
+      {
+        "id": "DC",
+        "from": "D",
+        "to": "C",
+        "cost": 2,
+        "penalty": 0,
+        "open": true
+      }
+    ],
+    "units": [
+      {
+        "id": "garrison",
+        "cityId": "C",
+        "ownerId": "north",
+        "rationLineId": "original",
+        "troopCount": 100,
+        "morale": 70,
+        "deserted": 0,
+        "routed": 0
+      },
+      {
+        "id": "raiders",
+        "cityId": "E",
+        "ownerId": "south",
+        "rationLineId": "raiders",
+        "troopCount": 100,
+        "morale": 70,
+        "deserted": 0,
+        "routed": 0
+      }
+    ],
+    "seats": [
+      {
+        "id": "commander",
+        "factionId": "north",
+        "weeklyActionLimit": 3,
+        "role": "ruler",
+        "characterId": "actor.commander",
+        "politics": 85
+      },
+      {
+        "id": "observer",
+        "factionId": "south",
+        "weeklyActionLimit": 3,
+        "role": "ruler",
+        "characterId": "actor.observer",
+        "politics": 85
+      },
+      {
+        "id": "scribe",
+        "characterId": "actor.scribe",
+        "role": "minister",
+        "factionId": "north",
+        "cityId": "A",
+        "politics": 82,
+        "weeklyActionLimit": 3
+      }
+    ],
+    "borders": [
+      {
+        "id": "CE",
+        "fromCityId": "C",
+        "toCityId": "E"
+      }
+    ]
+  },
+  "facts": [],
+  "intents": [
+    {
+      "kind": "act",
+      "seatId": "commander",
+      "weekIndex": 0,
+      "intentId": "act.0",
+      "sequence": 0,
+      "domain": "politics",
+      "action": "enableTrial",
+      "args": {
+        "regime": "monarchy",
+        "reserveGrant": 2
+      }
+    },
+    {
+      "kind": "act",
+      "seatId": "scribe",
+      "weekIndex": 0,
+      "intentId": "act.1",
+      "sequence": 1,
+      "domain": "life",
+      "action": "origin",
+      "args": {
+        "originId": "scribe"
+      }
+    },
+    {
+      "kind": "act",
+      "seatId": "commander",
+      "weekIndex": 0,
+      "intentId": "act.2",
+      "sequence": 2,
+      "domain": "intel",
+      "action": "profile",
+      "args": {
+        "fame": 50,
+        "loyalty": 75,
+        "reputation": 62,
+        "intellect": 70,
+        "discernment": true
+      }
+    },
+    {
+      "kind": "act",
+      "seatId": "scribe",
+      "weekIndex": 0,
+      "intentId": "act.3",
+      "sequence": 3,
+      "domain": "intel",
+      "action": "profile",
+      "args": {
+        "fame": 50,
+        "loyalty": 72,
+        "reputation": 61,
+        "intellect": 80,
+        "discernment": true
+      }
+    },
+    {
+      "kind": "act",
+      "seatId": "commander",
+      "weekIndex": 0,
+      "intentId": "act.4",
+      "sequence": 4,
+      "domain": "economy",
+      "action": "quote",
+      "args": {
+        "cityId": "C",
+        "chargeId": "award",
+        "wallet": "cityGold",
+        "purpose": "reward",
+        "baseGold": 15,
+        "toSeatId": "scribe"
+      }
+    },
+    {
+      "kind": "act",
+      "seatId": "commander",
+      "weekIndex": 0,
+      "intentId": "act.5",
+      "sequence": 5,
+      "domain": "economy",
+      "action": "pay",
+      "args": {
+        "chargeId": "award"
+      },
+      "batchId": "reward"
+    },
+    {
+      "kind": "act",
+      "seatId": "commander",
+      "weekIndex": 0,
+      "intentId": "act.6",
+      "sequence": 6,
+      "domain": "politics",
+      "action": "reward",
+      "args": {
+        "chargeId": "award",
+        "cityId": "C"
+      },
+      "batchId": "reward"
+    },
+    {
+      "kind": "act",
+      "seatId": "commander",
+      "weekIndex": 0,
+      "intentId": "act.7",
+      "sequence": 7,
+      "domain": "registry",
+      "action": "retire",
+      "args": {
+        "unitId": "garrison",
+        "amount": 10
+      }
+    },
+    {
+      "kind": "act",
+      "seatId": "commander",
+      "weekIndex": 1,
+      "intentId": "act.8",
+      "sequence": 8,
+      "domain": "intel",
+      "action": "visit",
+      "args": {
+        "personId": "scribe"
+      }
+    },
+    {
+      "kind": "act",
+      "seatId": "commander",
+      "weekIndex": 0,
+      "intentId": "act.9",
+      "sequence": 9,
+      "domain": "treaties",
+      "action": "draftTreaty",
+      "args": {
+        "treatyId": "grain",
+        "revision": 1,
+        "clauseId": "grain.1",
+        "counterpartyId": "south",
+        "obligorId": "north",
+        "actionType": "grain",
+        "targetCityId": "E",
+        "required": 10,
+        "startWeekIndex": 0,
+        "endWeekIndex": 2,
+        "exit": "expiry",
+        "penalty": 12,
+        "disclosure": "public",
+        "proofRef": "basis"
+      }
+    },
+    {
+      "kind": "act",
+      "seatId": "commander",
+      "weekIndex": 0,
+      "intentId": "act.10",
+      "sequence": 10,
+      "domain": "treaties",
+      "action": "signTreaty",
+      "args": {
+        "treatyId": "grain",
+        "revision": 1,
+        "clauseId": "grain.1",
+        "counterpartyId": "south"
+      }
+    },
+    {
+      "kind": "act",
+      "seatId": "observer",
+      "weekIndex": 0,
+      "intentId": "act.11",
+      "sequence": 11,
+      "domain": "treaties",
+      "action": "draftTreaty",
+      "args": {
+        "treatyId": "grain",
+        "revision": 1,
+        "clauseId": "grain.1",
+        "counterpartyId": "north",
+        "obligorId": "north",
+        "actionType": "grain",
+        "targetCityId": "E",
+        "required": 10,
+        "startWeekIndex": 0,
+        "endWeekIndex": 2,
+        "exit": "expiry",
+        "penalty": 12,
+        "disclosure": "public",
+        "proofRef": "basis"
+      }
+    },
+    {
+      "kind": "act",
+      "seatId": "observer",
+      "weekIndex": 0,
+      "intentId": "act.12",
+      "sequence": 12,
+      "domain": "treaties",
+      "action": "signTreaty",
+      "args": {
+        "treatyId": "grain",
+        "revision": 1,
+        "clauseId": "grain.1",
+        "counterpartyId": "north"
+      }
+    },
+    {
+      "kind": "act",
+      "seatId": "commander",
+      "weekIndex": 1,
+      "intentId": "act.13",
+      "sequence": 13,
+      "domain": "treaties",
+      "action": "deliver",
+      "args": {
+        "treatyId": "grain",
+        "revision": 1,
+        "clauseId": "grain.1",
+        "fromCityId": "A",
+        "amount": 10
+      }
+    },
+    {
+      "kind": "recruit",
+      "unitId": "garrison",
+      "amount": 10,
+      "weekIndex": 4,
+      "seatId": "commander",
+      "intentId": "return",
+      "sequence": 0
+    },
+    {
+      "kind": "act",
+      "seatId": "commander",
+      "weekIndex": 5,
+      "intentId": "act.15",
+      "sequence": 15,
+      "domain": "war",
+      "action": "march",
+      "args": {
+        "unitId": "garrison",
+        "toCityId": "B"
+      }
+    },
+    {
+      "kind": "act",
+      "seatId": "commander",
+      "weekIndex": 7,
+      "intentId": "act.16",
+      "sequence": 16,
+      "domain": "war",
+      "action": "march",
+      "args": {
+        "unitId": "garrison",
+        "toCityId": "C"
+      }
+    },
+    {
+      "kind": "attack",
+      "attackerUnitId": "garrison",
+      "targetUnitId": "raiders",
+      "sustain": true,
+      "seatId": "commander",
+      "weekIndex": 9,
+      "sequence": 0,
+      "intentId": "skirmish"
+    },
+    {
+      "kind": "act",
+      "seatId": "commander",
+      "weekIndex": 9,
+      "intentId": "act.18",
+      "sequence": 18,
+      "domain": "tactics",
+      "action": "order",
+      "args": {
+        "unitId": "garrison",
+        "targetUnitId": "raiders",
+        "operation": "attack"
+      }
+    },
+    {
+      "kind": "act",
+      "seatId": "commander",
+      "weekIndex": 10,
+      "intentId": "act.19",
+      "sequence": 19,
+      "domain": "tactics",
+      "action": "order",
+      "args": {
+        "unitId": "garrison",
+        "targetUnitId": "raiders",
+        "operation": "withdraw"
+      }
+    }
+  ],
+  "rosters": [
+    {
+      "unitId": "garrison",
+      "troopType": "spear",
+      "dead": 0,
+      "cohorts": [
+        {
+          "id": "garrison-main",
+          "status": "active",
+          "troopCount": 100,
+          "training": 50,
+          "battleCount": 0
+        }
+      ]
+    },
+    {
+      "unitId": "raiders",
+      "troopType": "cavalry",
+      "dead": 0,
+      "cohorts": [
+        {
+          "id": "raiders-main",
+          "status": "active",
+          "troopCount": 100,
+          "training": 50,
+          "battleCount": 0
+        }
+      ]
+    }
+  ],
+  "domains": [
+    "economy",
+    "intel",
+    "life",
+    "politics",
+    "registry",
+    "tactics",
+    "treaties",
+    "war"
+  ]
+}

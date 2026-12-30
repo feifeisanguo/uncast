@@ -1,0 +1,464 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Draft 4 — headless world script (d4.7)",
+  "$comment": "parseScript additionally checks unique entity and character IDs, references, ownership, capitals, endpoints, roster totals and at most two active troop types (omitted cohort types use roster.troopType), weekly road/siege keys, distinct incident factions and globally unique incident IDs. Repeated intent IDs are passed to the kernel.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["genesis", "intents", "facts"],
+  "properties": {
+    "domains": {"type":"array","uniqueItems":true,"minItems":1,"items":{"enum":["economy","intel","life","politics","registry","tactics","treaties","war"]}},
+    "genesis": { "$ref": "#/$defs/genesis" },
+    "intents": { "type": "array", "items": { "$ref": "#/$defs/intent" } },
+    "facts": { "type": "array", "items": { "$ref": "#/$defs/fact" } },
+    "rosters": { "type": "array", "items": { "$ref": "#/$defs/roster" } }
+  },
+  "if": { "properties": { "genesis": { "required": ["initiative"] } } },
+  "then": { "properties": { "intents": { "items": { "not": { "required": ["forceId"] } } } } },
+  "$defs": {
+    "id": {
+      "type": "string", "minLength": 1, "maxLength": 64,
+      "pattern": "^[a-zA-Z0-9_.-]+$",
+      "not": { "enum": ["__proto__", "prototype", "constructor"] }
+    },
+    "count": { "type": "integer", "minimum": 0, "maximum": 1000000000 },
+    "score": { "type": "integer", "minimum": 0, "maximum": 100 },
+    "genesis": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["worldId", "worldSeed", "randomProfile", "cities", "units", "roads", "seats"],
+      "properties": {
+        "worldId": { "$ref": "#/$defs/id" },
+        "worldSeed": { "$ref": "#/$defs/id" },
+        "randomProfile": { "enum": ["zero", "low", "full"] },
+        "cities": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/city" } },
+        "units": { "type": "array", "items": { "$ref": "#/$defs/unit" } },
+        "roads": { "type": "array", "items": { "$ref": "#/$defs/road" } },
+        "seats": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/seat" } },
+        "admission": {"type":"object","additionalProperties":false,"required":["cityProtoIds","facilityIds","techIds","sites","grants","formations","bindings"],"properties":{"cityProtoIds":{"type":"array","minItems":1,"items":{"$ref":"#/$defs/id"}},"facilityIds":{"type":"array","minItems":1,"items":{"$ref":"#/$defs/id"}},"techIds":{"type":"array","minItems":1,"items":{"$ref":"#/$defs/id"}},"sites":{"type":"array","minItems":0,"items":{"type":"object","additionalProperties":false,"required":["cityId","cityProtoId","facilities"],"properties":{"cityId":{"$ref":"#/$defs/id"},"cityProtoId":{"$ref":"#/$defs/id"},"facilities":{"type":"array","minItems":0,"items":{"type":"object","additionalProperties":false,"required":["facilityId","level","damaged"],"properties":{"facilityId":{"$ref":"#/$defs/id"},"level":{"type":"integer","minimum":0,"maximum":3},"damaged":{"type":"boolean"}}}}}}},"grants":{"type":"array","minItems":0,"items":{"type":"object","additionalProperties":false,"required":["factionId","techIds"],"properties":{"factionId":{"$ref":"#/$defs/id"},"techIds":{"type":"array","minItems":1,"items":{"$ref":"#/$defs/id"}}}}},"formations":{"type":"array","minItems":1,"items":{"type":"object","additionalProperties":false,"required":["id","unlock","quotes"],"properties":{"id":{"$ref":"#/$defs/id"},"unlock":{"type":"object","additionalProperties":false,"required":["allTechIds","anyCityProtoIds","anyFacilitySets"],"properties":{"allTechIds":{"type":"array","minItems":1,"items":{"$ref":"#/$defs/id"}},"anyCityProtoIds":{"type":"array","minItems":1,"items":{"$ref":"#/$defs/id"}},"anyFacilitySets":{"type":"array","minItems":1,"items":{"type":"array","minItems":1,"items":{"type":"object","additionalProperties":false,"required":["facilityId","minLevel"],"properties":{"facilityId":{"$ref":"#/$defs/id"},"minLevel":{"type":"integer","minimum":1,"maximum":3}}}}}}},"quotes":{"type":"array","minItems":1,"items":{"type":"object","additionalProperties":false,"required":["amount","gold"],"properties":{"amount":{"type":"integer","minimum":1,"maximum":1000000000},"gold":{"type":"integer","minimum":1,"maximum":1000000000}}}}}}},"bindings":{"type":"array","minItems":1,"items":{"type":"object","additionalProperties":false,"required":["unitId","formationId"],"properties":{"unitId":{"$ref":"#/$defs/id"},"formationId":{"$ref":"#/$defs/id"}}}}}},
+        "borders": { "type": "array", "items": { "$ref": "#/$defs/border" } },
+        "initiative": {
+          "$comment": "Draft 3 duel trial only. parseScript checks exactly one row per Genesis unit and sorts by unitId.",
+          "type": "array", "minItems": 1, "uniqueItems": true,
+          "items": { "$ref": "#/$defs/initiativePreparation" }
+        }
+      }
+    },
+    "initiativePreparation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["unitId", "recon", "terrainPrep", "commandPrep"],
+      "properties": {
+        "unitId": { "$ref": "#/$defs/id" },
+        "recon": { "$ref": "#/$defs/score" },
+        "terrainPrep": { "$ref": "#/$defs/score" },
+        "commandPrep": { "$ref": "#/$defs/score" }
+      }
+    },
+    "border": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "fromCityId", "toCityId"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "fromCityId": { "$ref": "#/$defs/id" },
+        "toCityId": { "$ref": "#/$defs/id" },
+        "terrain": { "enum": ["plain", "forest", "mountain", "street"] },
+        "distance": { "enum": [1, 2] }
+      }
+    },
+    "cohort": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "status", "troopCount", "training", "battleCount"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "status": { "enum": ["active", "wounded", "captured", "routed"] },
+        "troopCount": { "type": "integer", "minimum": 1, "maximum": 1000000000 },
+        "training": { "$ref": "#/$defs/score" },
+        "battleCount": { "$ref": "#/$defs/count" },
+        "exitMorale": { "$ref": "#/$defs/score", "description": "Wounded cohorts without exit morale are historical and cannot recover automatically." },
+        "troopType": { "enum": ["spear", "halberd", "cavalry", "crossbow"] }
+      },
+      "if": { "required": ["exitMorale"] },
+      "then": {
+        "properties": { "status": { "enum": ["wounded", "routed"] } },
+        "if": { "properties": { "status": { "const": "routed" } } },
+        "then": { "properties": { "exitMorale": { "const": 0 } } }
+      }
+    },
+    "roster": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["unitId", "troopType", "dead", "cohorts"],
+      "properties": {
+        "unitId": { "$ref": "#/$defs/id" },
+        "troopType": { "enum": ["spear", "halberd", "cavalry", "crossbow"] },
+        "dead": { "$ref": "#/$defs/count" },
+        "cohorts": { "type": "array", "items": { "$ref": "#/$defs/cohort" } }
+      }
+    },
+    "trainingSite": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ownerId", "technology", "region", "level", "damaged"],
+      "properties": {
+        "ownerId": { "$ref": "#/$defs/id", "description": "Initial technology owner; must match the city's ownerId at Genesis." },
+        "technology": { "type": "boolean" },
+        "region": { "type": "boolean" },
+        "level": { "type": "integer", "minimum": 0, "maximum": 3 },
+        "damaged": { "type": "boolean" }
+      }
+    },
+    "city": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "ownerId", "capitalId", "agriculture", "commerce", "grain", "gold", "cityMorale", "citySecurity", "alienation", "shortage"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "ownerId": { "$ref": "#/$defs/id" },
+        "capitalId": { "$ref": "#/$defs/id" },
+        "agriculture": { "$ref": "#/$defs/score" },
+        "commerce": { "$ref": "#/$defs/score" },
+        "grain": { "$ref": "#/$defs/count" },
+        "gold": { "$ref": "#/$defs/count" },
+        "cityMorale": { "$ref": "#/$defs/score" },
+        "citySecurity": { "$ref": "#/$defs/score" },
+        "alienation": { "$ref": "#/$defs/score" },
+        "shortage": { "type": "boolean" },
+        "cityDefense": { "$ref": "#/$defs/score" },
+        "populationPersons": { "$ref": "#/$defs/count" },
+        "trainingSite": { "$ref": "#/$defs/trainingSite" }
+      }
+    },
+    "unit": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "cityId", "ownerId", "rationLineId", "troopCount", "morale", "deserted", "routed"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "cityId": { "$ref": "#/$defs/id" },
+        "ownerId": { "$ref": "#/$defs/id" },
+        "rationLineId": { "$ref": "#/$defs/id" },
+        "forceId": { "$ref": "#/$defs/id" },
+        "troopCount": { "$ref": "#/$defs/count" },
+        "morale": { "$ref": "#/$defs/score" },
+        "deserted": { "$ref": "#/$defs/count" },
+        "routed": { "$ref": "#/$defs/count" }
+      },
+      "if": { "properties": { "morale": { "const": 0 } } },
+      "then": { "properties": { "troopCount": { "const": 0 } } }
+    },
+    "road": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "from", "to", "cost", "penalty", "open"],
+      "if": {"required":["terrain"]}, "then": {"properties":{"penalty":{"const":0}}},
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "from": { "$ref": "#/$defs/id" },
+        "to": { "$ref": "#/$defs/id" },
+        "cost": { "type": "integer", "minimum": 1, "maximum": 1000 },
+        "penalty": { "type": "integer", "minimum": 0, "maximum": 400 },
+        "terrain": {"enum":["plain","mountain","pass","ford"]},
+        "open": { "type": "boolean" }
+      }
+    },
+    "seat": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "factionId", "weeklyActionLimit"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "factionId": { "$ref": "#/$defs/id" },
+        "weeklyActionLimit": { "type": "integer", "minimum": 1, "maximum": 9 },
+        "controller": { "enum": ["human", "ai"] },
+        "role": { "enum": ["ruler", "governor", "minister", "general"] },
+        "cityId": { "$ref": "#/$defs/id" },
+        "characterId": { "$ref": "#/$defs/id" },
+        "politics": { "$ref": "#/$defs/score" }
+      },
+      "if": { "required": ["role"], "properties": { "role": { "const": "governor" } } },
+      "then": { "required": ["cityId"] }
+    },
+    "intent": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["intentId", "seatId", "weekIndex", "sequence", "kind", "fromCityId", "toCityId", "amount"],
+          "properties": {
+            "intentId": { "$ref": "#/$defs/id" },
+            "seatId": { "$ref": "#/$defs/id" },
+            "weekIndex": { "$ref": "#/$defs/count" },
+            "sequence": { "$ref": "#/$defs/count" },
+            "kind": { "const": "sendGrain" },
+            "fromCityId": { "$ref": "#/$defs/id" },
+            "toCityId": { "$ref": "#/$defs/id" },
+            "amount": { "type": "integer", "minimum": 1, "maximum": 1000000000 }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["intentId", "seatId", "weekIndex", "sequence", "kind", "unitId"],
+          "properties": {
+            "intentId": { "$ref": "#/$defs/id" },
+            "seatId": { "$ref": "#/$defs/id" },
+            "weekIndex": { "$ref": "#/$defs/count" },
+            "sequence": { "$ref": "#/$defs/count" },
+            "kind": { "const": "hold" },
+            "unitId": { "$ref": "#/$defs/id" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["intentId", "seatId", "weekIndex", "sequence", "kind", "unitId"],
+          "properties": {
+            "intentId": { "$ref": "#/$defs/id" },
+            "seatId": { "$ref": "#/$defs/id" },
+            "weekIndex": { "$ref": "#/$defs/count" },
+            "sequence": { "$ref": "#/$defs/count" },
+            "kind": { "const": "recover" },
+            "unitId": { "$ref": "#/$defs/id" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["intentId", "seatId", "weekIndex", "sequence", "kind", "unitId"],
+          "properties": {
+            "intentId": { "$ref": "#/$defs/id" },
+            "seatId": { "$ref": "#/$defs/id" },
+            "weekIndex": { "$ref": "#/$defs/count" },
+            "sequence": { "$ref": "#/$defs/count" },
+            "kind": { "const": "rest" },
+            "unitId": { "$ref": "#/$defs/id" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["intentId", "seatId", "weekIndex", "sequence", "kind", "unitId"],
+          "properties": {
+            "intentId": { "$ref": "#/$defs/id" },
+            "seatId": { "$ref": "#/$defs/id" },
+            "weekIndex": { "$ref": "#/$defs/count" },
+            "sequence": { "$ref": "#/$defs/count" },
+            "kind": { "const": "train" },
+            "unitId": { "$ref": "#/$defs/id" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "$comment": "parseScript requires two existing units of different factions.",
+          "required": ["intentId", "seatId", "weekIndex", "sequence", "kind", "captorUnitId", "prisonerUnitId", "episodeId", "price"],
+          "properties": {
+            "intentId": { "$ref": "#/$defs/id" },
+            "seatId": { "$ref": "#/$defs/id" },
+            "weekIndex": { "$ref": "#/$defs/count" },
+            "sequence": { "$ref": "#/$defs/count" },
+            "kind": { "const": "exchange" },
+            "captorUnitId": { "$ref": "#/$defs/id" },
+            "prisonerUnitId": { "$ref": "#/$defs/id" },
+            "episodeId": { "$ref": "#/$defs/id", "description": "The original attacker's opening attack intentId for this battle." },
+            "price": { "$ref": "#/$defs/count", "description": "Total ransom; zero means release without payment." }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["intentId", "seatId", "weekIndex", "sequence", "kind", "attackerUnitId", "targetUnitId"],
+          "properties": {
+            "intentId": { "$ref": "#/$defs/id" },
+            "seatId": { "$ref": "#/$defs/id" },
+            "weekIndex": { "$ref": "#/$defs/count" },
+            "sequence": { "$ref": "#/$defs/count" },
+            "kind": { "const": "attack" },
+            "attackerUnitId": { "$ref": "#/$defs/id" },
+            "targetUnitId": { "$ref": "#/$defs/id" },
+            "sustain": { "type": "boolean", "description": "Only true requests automatic continuation in subsequent weeks; omitted or false means one round." },
+            "assault": { "type": "boolean" },
+            "forceId": { "$ref": "#/$defs/id", "description":"Opt-in single-round, co-located force; the head unit is the reply target." },
+            "pursue": { "type": "boolean" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["intentId", "seatId", "weekIndex", "sequence", "kind", "unitId", "amount"],
+          "properties": {
+            "intentId": { "$ref": "#/$defs/id" },
+            "seatId": { "$ref": "#/$defs/id" },
+            "weekIndex": { "$ref": "#/$defs/count" },
+            "sequence": { "$ref": "#/$defs/count" },
+            "kind": { "const": "recruit" },
+            "unitId": { "$ref": "#/$defs/id" },
+            "amount": { "type": "integer", "minimum": 1, "maximum": 1000000000 }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["intentId", "seatId", "weekIndex", "sequence", "kind", "targetFactionId"],
+          "properties": {
+            "intentId": { "$ref": "#/$defs/id" },
+            "seatId": { "$ref": "#/$defs/id" },
+            "weekIndex": { "$ref": "#/$defs/count" },
+            "sequence": { "$ref": "#/$defs/count" },
+            "kind": { "const": "truce" },
+            "targetFactionId": { "$ref": "#/$defs/id" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["intentId", "seatId", "weekIndex", "sequence", "kind", "incidentId"],
+          "properties": {
+            "intentId": { "$ref": "#/$defs/id" },
+            "seatId": { "$ref": "#/$defs/id" },
+            "weekIndex": { "$ref": "#/$defs/count" },
+            "sequence": { "$ref": "#/$defs/count" },
+            "kind": { "const": "investigate" },
+            "incidentId": { "$ref": "#/$defs/id" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["intentId", "seatId", "weekIndex", "sequence", "kind", "cardId"],
+          "properties": {
+            "intentId": { "$ref": "#/$defs/id" },
+            "seatId": { "$ref": "#/$defs/id" },
+            "weekIndex": { "$ref": "#/$defs/count" },
+            "sequence": { "$ref": "#/$defs/count" },
+            "kind": { "const": "choose" },
+            "cardId": { "$ref": "#/$defs/id" }
+          }
+        },
+        {"type":"object","additionalProperties":false,"required":["kind","intentId","seatId","weekIndex","sequence","domain","action","args"],"properties":{"kind":{"const":"act"},"intentId":{"$ref":"#/$defs/id"},"seatId":{"$ref":"#/$defs/id"},"weekIndex":{"$ref":"#/$defs/count"},"sequence":{"$ref":"#/$defs/count"},"domain":{"$ref":"#/$defs/id"},"action":{"$ref":"#/$defs/id"},"batchId":{"$ref":"#/$defs/id"},"args":{"type":"object"}},"oneOf":[
+          {"properties":{"domain":{"const":"economy"},"action":{"const":"policy"},"args":{"type":"object","additionalProperties":false,"required":["cityId","policy"],"properties":{"cityId":{"$ref":"#/$defs/id"},"policy":{"enum":["develop","attack","defend","transport","manual"]}}}}},
+          {"properties":{"domain":{"const":"economy"},"action":{"const":"quote"},"args":{"type":"object","additionalProperties":false,"required":["cityId","chargeId","wallet","purpose","baseGold"],"properties":{"cityId":{"$ref":"#/$defs/id"},"chargeId":{"$ref":"#/$defs/id"},"wallet":{"enum":["cityGold","privateGold"]},"purpose":{"enum":["recover","expedition","repair","supply","trade","reward","anonymousSpy","recommendation"]},"baseGold":{"type":"integer","minimum":1,"maximum":1000000000},"toCityId":{"$ref":"#/$defs/id"},"toSeatId":{"$ref":"#/$defs/id"}}}}},
+          {"properties":{"domain":{"const":"economy"},"action":{"const":"cancel"},"args":{"type":"object","additionalProperties":false,"required":["chargeId"],"properties":{"chargeId":{"$ref":"#/$defs/id"}}}}},
+          {"properties":{"domain":{"const":"economy"},"action":{"const":"pay"},"args":{"type":"object","additionalProperties":false,"required":["chargeId"],"properties":{"chargeId":{"$ref":"#/$defs/id"},"amount":{"type":"integer","minimum":1,"maximum":1000000000}}}}},
+          {"properties":{"domain":{"const":"economy"},"action":{"const":"fundBank"},"args":{"type":"object","additionalProperties":false,"required":["cityId","amount"],"properties":{"cityId":{"$ref":"#/$defs/id"},"amount":{"type":"integer","minimum":1,"maximum":1000000000}}}}},
+          {"properties":{"domain":{"const":"economy"},"action":{"const":"borrow"},"args":{"type":"object","additionalProperties":false,"required":["loanId","cityId","wallet","amount","cutoff","priority"],"properties":{"loanId":{"$ref":"#/$defs/id"},"cityId":{"$ref":"#/$defs/id"},"wallet":{"enum":["cityGold","privateGold"]},"amount":{"type":"integer","minimum":1,"maximum":1000000000},"cutoff":{"enum":["beforePayment","afterPayment"]},"priority":{"enum":["interestFirst","principalFirst"]}}}}},
+          {"properties":{"domain":{"const":"economy"},"action":{"const":"repay"},"args":{"type":"object","additionalProperties":false,"required":["loanId","amount"],"properties":{"loanId":{"$ref":"#/$defs/id"},"amount":{"type":"integer","minimum":1,"maximum":1000000000}}}}},
+          {"properties":{"domain":{"const":"economy"},"action":{"const":"zone"},"args":{"type":"object","additionalProperties":false,"required":["cityId","theaterId"],"properties":{"cityId":{"$ref":"#/$defs/id"},"theaterId":{"$ref":"#/$defs/id"}}}}},
+          {"properties":{"domain":{"const":"economy"},"action":{"const":"migrate"},"args":{"type":"object","additionalProperties":false,"required":["cityId","toCityId","persons"],"properties":{"cityId":{"$ref":"#/$defs/id"},"toCityId":{"$ref":"#/$defs/id"},"persons":{"type":"integer","minimum":1,"maximum":1000000000}}}}},
+          {"properties":{"domain":{"const":"economy"},"action":{"const":"divertTax"},"args":{"type":"object","additionalProperties":false,"required":["cityId","caseId","ratePermille"],"properties":{"cityId":{"$ref":"#/$defs/id"},"caseId":{"$ref":"#/$defs/id"},"ratePermille":{"type":"integer","minimum":1,"maximum":1000000000},"sourceWeekIndex":{"type":"integer","minimum":-1000000000,"maximum":1000000000}}}}},
+          {"properties":{"domain":{"const":"economy"},"action":{"const":"divertPay"},"args":{"type":"object","additionalProperties":false,"required":["cityId","caseId","sourceVoucherId","amount"],"properties":{"cityId":{"$ref":"#/$defs/id"},"caseId":{"$ref":"#/$defs/id"},"sourceVoucherId":{"$ref":"#/$defs/id"},"amount":{"type":"integer","minimum":1,"maximum":1000000000}}}}},
+          {"properties":{"domain":{"const":"economy"},"action":{"const":"falseReport"},"args":{"type":"object","additionalProperties":false,"required":["unitId","claim"],"properties":{"unitId":{"$ref":"#/$defs/id"},"claim":{"enum":["troops","losses","quality"]},"ratePermille":{"type":"integer","minimum":1,"maximum":1000000000}}}}},
+          {"properties":{"domain":{"const":"economy"},"action":{"const":"returnLoot"},"args":{"type":"object","additionalProperties":false,"required":["caseId","assetId","amount"],"properties":{"caseId":{"$ref":"#/$defs/id"},"assetId":{"enum":["gold","grain"]},"amount":{"type":"integer","minimum":1,"maximum":1000000000}}}}},
+          {"properties":{"domain":{"const":"economy"},"action":{"const":"techNode"},"args":{"type":"object","additionalProperties":false,"required":["chainId","nodeId","baseCost","studyPerWeek","minLagWeeks","rollbackPermille","restudyPermille"],"properties":{"chainId":{"$ref":"#/$defs/id"},"nodeId":{"$ref":"#/$defs/id"},"baseCost":{"type":"integer","minimum":1,"maximum":1000000000},"studyPerWeek":{"type":"integer","minimum":1,"maximum":1000000000},"minLagWeeks":{"type":"integer","minimum":1,"maximum":1000000000},"rollbackPermille":{"type":"integer","minimum":1,"maximum":1000000000},"restudyPermille":{"type":"integer","minimum":1,"maximum":1000000000},"requires":{"$ref":"#/$defs/id"},"requires2":{"$ref":"#/$defs/id"},"requires3":{"$ref":"#/$defs/id"},"requires4":{"$ref":"#/$defs/id"}}}}},
+          {"properties":{"domain":{"const":"economy"},"action":{"const":"study"},"args":{"type":"object","additionalProperties":false,"required":["nodeId","method"],"properties":{"nodeId":{"$ref":"#/$defs/id"},"method":{"enum":["original","imitate","artisan","trade","spy","fragment"]},"sourceFactionId":{"$ref":"#/$defs/id"},"sourceId":{"$ref":"#/$defs/id"}}}}},
+          {"properties":{"domain":{"const":"intel"},"action":{"const":"profile"},"args":{"type":"object","additionalProperties":false,"required":["fame","loyalty","reputation","intellect","discernment"],"properties":{"fame":{"$ref":"#/$defs/score"},"loyalty":{"$ref":"#/$defs/score"},"reputation":{"$ref":"#/$defs/score"},"intellect":{"$ref":"#/$defs/score"},"discernment":{"type":"boolean"},"leadership":{"$ref":"#/$defs/score"},"strength":{"$ref":"#/$defs/score"},"politics":{"$ref":"#/$defs/score"},"charm":{"$ref":"#/$defs/score"},"previousLoyalty":{"$ref":"#/$defs/score"}}}}},
+          {"properties":{"domain":{"const":"intel"},"action":{"const":"preference"},"args":{"type":"object","additionalProperties":false,"required":["envoyId","relation","wishMet","hostile"],"properties":{"envoyId":{"$ref":"#/$defs/id"},"relation":{"$ref":"#/$defs/score"},"wishMet":{"type":"boolean"},"hostile":{"type":"boolean"}}}}},
+          {"properties":{"domain":{"const":"intel"},"action":{"const":"visit"},"args":{"type":"object","additionalProperties":false,"required":["personId"],"properties":{"personId":{"$ref":"#/$defs/id"}}}}},
+          {"properties":{"domain":{"const":"intel"},"action":{"const":"recommend"},"args":{"type":"object","additionalProperties":false,"required":["personId"],"properties":{"personId":{"$ref":"#/$defs/id"}}}}},
+          {"properties":{"domain":{"const":"intel"},"action":{"const":"recruit"},"args":{"type":"object","additionalProperties":false,"required":["personId"],"properties":{"personId":{"$ref":"#/$defs/id"}}}}},
+          {"properties":{"domain":{"const":"intel"},"action":{"const":"rumor"},"args":{"type":"object","additionalProperties":false,"required":["observerId","subjectId","cityId","bias"],"properties":{"observerId":{"$ref":"#/$defs/id"},"subjectId":{"$ref":"#/$defs/id"},"cityId":{"$ref":"#/$defs/id"},"bias":{"type":"integer","minimum":-1000000000,"maximum":1000000000},"sign":{"type":"boolean"}}}}},
+          {"properties":{"domain":{"const":"intel"},"action":{"const":"report"},"args":{"type":"object","additionalProperties":false,"required":["cityId","pageId","voucherId","reported","difficulty"],"properties":{"cityId":{"$ref":"#/$defs/id"},"pageId":{"$ref":"#/$defs/id"},"voucherId":{"$ref":"#/$defs/id"},"reported":{"type":"integer","minimum":-1000000000,"maximum":1000000000},"difficulty":{"$ref":"#/$defs/score"}}}}},
+          {"properties":{"domain":{"const":"intel"},"action":{"const":"inquire"},"args":{"type":"object","additionalProperties":false,"required":["cityId","caseId","method"],"properties":{"cityId":{"$ref":"#/$defs/id"},"caseId":{"$ref":"#/$defs/id"},"method":{"enum":["open","covert","cross"]},"letters":{"type":"integer","minimum":1,"maximum":1000000000}}}}},
+          {"properties":{"domain":{"const":"intel"},"action":{"const":"transfer"},"args":{"type":"object","additionalProperties":false,"required":["caseId","recipientId"],"properties":{"caseId":{"$ref":"#/$defs/id"},"recipientId":{"$ref":"#/$defs/id"}}}}},
+          {"properties":{"domain":{"const":"intel"},"action":{"const":"publish"},"args":{"type":"object","additionalProperties":false,"required":["caseId"],"properties":{"caseId":{"$ref":"#/$defs/id"}}}}},
+          {"properties":{"domain":{"const":"intel"},"action":{"const":"bureau"},"args":{"type":"object","additionalProperties":false,"required":["cityId","level","nodeId","decoyLimit"],"properties":{"cityId":{"$ref":"#/$defs/id"},"level":{"type":"integer","minimum":-1000000000,"maximum":1000000000},"nodeId":{"$ref":"#/$defs/id"},"decoyLimit":{"type":"integer","minimum":1,"maximum":1000000000},"secondNodeId":{"$ref":"#/$defs/id"}}}}},
+          {"properties":{"domain":{"const":"intel"},"action":{"const":"applyDecoy"},"args":{"type":"object","additionalProperties":false,"required":["cityId","nodeId"],"properties":{"cityId":{"$ref":"#/$defs/id"},"nodeId":{"$ref":"#/$defs/id"},"secondNodeId":{"$ref":"#/$defs/id"}}}}},
+          {"properties":{"domain":{"const":"intel"},"action":{"const":"plantDecoy"},"args":{"type":"object","additionalProperties":false,"required":["applicationId"],"properties":{"applicationId":{"$ref":"#/$defs/id"}}}}},
+          {"properties":{"domain":{"const":"intel"},"action":{"const":"spy"},"args":{"type":"object","additionalProperties":false,"required":["cityId","targetCityId","nodeId","acquisition","exposure","delayMonths","voucherId"],"properties":{"cityId":{"$ref":"#/$defs/id"},"targetCityId":{"$ref":"#/$defs/id"},"nodeId":{"$ref":"#/$defs/id"},"acquisition":{"$ref":"#/$defs/score"},"exposure":{"$ref":"#/$defs/score"},"delayMonths":{"type":"integer","minimum":1,"maximum":1000000000},"voucherId":{"$ref":"#/$defs/id"},"secondNodeId":{"$ref":"#/$defs/id"}}}}},
+          {"properties":{"domain":{"const":"life"},"action":{"const":"origin"},"args":{"type":"object","additionalProperties":false,"required":["originId"],"properties":{"originId":{"enum":["watch","scribe","healer","trader","ferryman"]}}}}},
+          {"properties":{"domain":{"const":"life"},"action":{"const":"interest"},"args":{"type":"object","additionalProperties":false,"required":["requestId","honor","home","gain"],"properties":{"requestId":{"$ref":"#/$defs/id"},"honor":{"type":"integer","minimum":-1000000000,"maximum":1000000000},"home":{"type":"integer","minimum":-1000000000,"maximum":1000000000},"gain":{"type":"integer","minimum":-1000000000,"maximum":1000000000}}}}},
+          {"properties":{"domain":{"const":"life"},"action":{"const":"bequeath"},"args":{"type":"object","additionalProperties":false,"required":["heirId"],"properties":{"heirId":{"$ref":"#/$defs/id"},"relicId":{"$ref":"#/$defs/id"},"flagId":{"$ref":"#/$defs/id"}}}}},
+          {"properties":{"domain":{"const":"life"},"action":{"const":"resume"},"args":{"type":"object","additionalProperties":false,"required":["characterId"],"properties":{"characterId":{"$ref":"#/$defs/id"}}}}},
+          {"properties":{"domain":{"const":"life"},"action":{"const":"recruit"},"args":{"type":"object","additionalProperties":false,"required":["cityId","batches"],"properties":{"cityId":{"$ref":"#/$defs/id"},"batches":{"type":"integer","minimum":1,"maximum":1000000000}}}}},
+          {"properties":{"domain":{"const":"life"},"action":{"const":"fort"},"args":{"type":"object","additionalProperties":false,"required":["cityId"],"properties":{"cityId":{"$ref":"#/$defs/id"}}}}},
+          {"properties":{"domain":{"const":"life"},"action":{"const":"occupy"},"args":{"type":"object","additionalProperties":false,"required":["cityId"],"properties":{"cityId":{"$ref":"#/$defs/id"}}}}},
+          {"properties":{"domain":{"const":"life"},"action":{"const":"found"},"args":{"type":"object","additionalProperties":false,"required":["cityId"],"properties":{"cityId":{"$ref":"#/$defs/id"}}}}},
+          {"properties":{"domain":{"const":"life"},"action":{"const":"trialDeath"},"args":{"type":"object","additionalProperties":false,"required":["confirm"],"properties":{"confirm":{"type":"boolean"}}}}},
+          {"properties":{"domain":{"const":"life"},"action":{"const":"preset"},"args":{"type":"object","additionalProperties":false,"required":["first"],"properties":{"first":{"$ref":"#/$defs/id"},"second":{"$ref":"#/$defs/id"},"third":{"$ref":"#/$defs/id"}}}}},
+          {"properties":{"domain":{"const":"life"},"action":{"const":"choose"},"args":{"type":"object","additionalProperties":false,"required":["cardId"],"properties":{"cardId":{"$ref":"#/$defs/id"},"optionId":{"$ref":"#/$defs/id"},"offerId":{"$ref":"#/$defs/id"}}}}},
+          {"properties":{"domain":{"const":"politics"},"action":{"const":"enableTrial"},"args":{"type":"object","additionalProperties":false,"required":["regime","reserveGrant"],"properties":{"regime":{"enum":["monarchy","council","military"]},"reserveGrant":{"type":"integer","minimum":1,"maximum":1000000000},"adviserBonus":{"$ref":"#/$defs/score"},"institutionBonus":{"$ref":"#/$defs/score"},"governmentClarity":{"$ref":"#/$defs/score"},"commanderId":{"$ref":"#/$defs/id"}}}}},
+          {"properties":{"domain":{"const":"politics"},"action":{"const":"plan"},"args":{"type":"object","additionalProperties":false,"required":["planId","operation"],"properties":{"planId":{"$ref":"#/$defs/id"},"operation":{"enum":["create","edit","disable"]},"unitId":{"$ref":"#/$defs/id"},"templateId":{"$ref":"#/$defs/id"}}}}},
+          {"properties":{"domain":{"const":"politics"},"action":{"const":"redirect"},"args":{"type":"object","additionalProperties":false,"required":["unitId","planId"],"properties":{"unitId":{"$ref":"#/$defs/id"},"planId":{"$ref":"#/$defs/id"}}}}},
+          {"properties":{"domain":{"const":"politics"},"action":{"const":"propose"},"args":{"type":"object","additionalProperties":false,"required":["motionId","topic","cityId"],"properties":{"motionId":{"$ref":"#/$defs/id"},"topic":{"enum":["appointment","dismissal","transfer","pacify"]},"cityId":{"$ref":"#/$defs/id"},"targetSeatId":{"$ref":"#/$defs/id"}}}}},
+          {"properties":{"domain":{"const":"politics"},"action":{"const":"vote"},"args":{"type":"object","additionalProperties":false,"required":["motionId","choice"],"properties":{"motionId":{"$ref":"#/$defs/id"},"choice":{"enum":["yes","no","abstain"]}}}}},
+          {"properties":{"domain":{"const":"politics"},"action":{"const":"appoint"},"args":{"type":"object","additionalProperties":false,"required":["targetSeatId","cityId"],"properties":{"targetSeatId":{"$ref":"#/$defs/id"},"cityId":{"$ref":"#/$defs/id"},"motionId":{"$ref":"#/$defs/id"}}}}},
+          {"properties":{"domain":{"const":"politics"},"action":{"const":"dismiss"},"args":{"type":"object","additionalProperties":false,"required":["targetSeatId"],"properties":{"targetSeatId":{"$ref":"#/$defs/id"},"motionId":{"$ref":"#/$defs/id"}}}}},
+          {"properties":{"domain":{"const":"politics"},"action":{"const":"command"},"args":{"type":"object","additionalProperties":false,"required":["orderId","targetSeatId","unitId"],"properties":{"orderId":{"$ref":"#/$defs/id"},"targetSeatId":{"$ref":"#/$defs/id"},"unitId":{"$ref":"#/$defs/id"},"motionId":{"$ref":"#/$defs/id"}}}}},
+          {"properties":{"domain":{"const":"politics"},"action":{"const":"answer"},"args":{"type":"object","additionalProperties":false,"required":["orderId","response"],"properties":{"orderId":{"$ref":"#/$defs/id"},"response":{"enum":["obey","petition","refuse"]}}}}},
+          {"properties":{"domain":{"const":"politics"},"action":{"const":"endorse"},"args":{"type":"object","additionalProperties":false,"required":["caseId","targetSeatId","charge","evidenceId","sanction"],"properties":{"caseId":{"$ref":"#/$defs/id"},"targetSeatId":{"$ref":"#/$defs/id"},"charge":{"enum":["fraud","spy","disobedience","collusion","corruption","lostCity"]},"evidenceId":{"$ref":"#/$defs/id"},"sanction":{"enum":["reprimand","restrict","demote","imprison","execute"]}}}}},
+          {"properties":{"domain":{"const":"politics"},"action":{"const":"impeach"},"args":{"type":"object","additionalProperties":false,"required":["caseId","targetSeatId","charge","evidenceId","sanction"],"properties":{"caseId":{"$ref":"#/$defs/id"},"targetSeatId":{"$ref":"#/$defs/id"},"charge":{"enum":["fraud","spy","disobedience","collusion","corruption","lostCity"]},"evidenceId":{"$ref":"#/$defs/id"},"sanction":{"enum":["reprimand","restrict","demote","imprison","execute"]}}}}},
+          {"properties":{"domain":{"const":"politics"},"action":{"const":"reward"},"args":{"type":"object","additionalProperties":false,"required":["chargeId","cityId"],"properties":{"chargeId":{"$ref":"#/$defs/id"},"cityId":{"$ref":"#/$defs/id"}}}}},
+          {"properties":{"domain":{"const":"politics"},"action":{"const":"pacify"},"args":{"type":"object","additionalProperties":false,"required":["cityId"],"properties":{"cityId":{"$ref":"#/$defs/id"},"motionId":{"$ref":"#/$defs/id"}}}}},
+          {"properties":{"domain":{"const":"registry"},"action":{"const":"split"},"args":{"type":"object","additionalProperties":false,"required":["unitId","targetUnitId","amount"],"properties":{"unitId":{"$ref":"#/$defs/id"},"targetUnitId":{"$ref":"#/$defs/id"},"amount":{"type":"integer","minimum":1,"maximum":1000000000},"troopType":{"enum":["spear","halberd","cavalry","crossbow"]}}}}},
+          {"properties":{"domain":{"const":"registry"},"action":{"const":"merge"},"args":{"type":"object","additionalProperties":false,"required":["unitId","targetUnitId"],"properties":{"unitId":{"$ref":"#/$defs/id"},"targetUnitId":{"$ref":"#/$defs/id"}}}}},
+          {"properties":{"domain":{"const":"registry"},"action":{"const":"retire"},"args":{"type":"object","additionalProperties":false,"required":["unitId","amount"],"properties":{"unitId":{"$ref":"#/$defs/id"},"amount":{"type":"integer","minimum":1,"maximum":1000000000},"troopType":{"enum":["spear","halberd","cavalry","crossbow"]}}}}},
+          {"properties":{"domain":{"const":"registry"},"action":{"const":"identifyDeserters"},"args":{"type":"object","additionalProperties":false,"required":["unitId","cityId","amount"],"properties":{"unitId":{"$ref":"#/$defs/id"},"cityId":{"$ref":"#/$defs/id"},"amount":{"type":"integer","minimum":1,"maximum":1000000000}}}}},
+          {"properties":{"domain":{"const":"tactics"},"action":{"const":"mode"},"args":{"type":"object","additionalProperties":false,"required":["mode"],"properties":{"mode":{"enum":["manual","auto"]}}}}},
+          {"properties":{"domain":{"const":"tactics"},"action":{"const":"template"},"args":{"type":"object","additionalProperties":false,"required":["unitId","operation"],"properties":{"unitId":{"$ref":"#/$defs/id"},"operation":{"enum":["attack","hold","technique","disable"]},"advance":{"type":"integer","minimum":1,"maximum":1000000000},"techniqueId":{"$ref":"#/$defs/id"}}}}},
+          {"properties":{"domain":{"const":"tactics"},"action":{"const":"order"},"args":{"type":"object","additionalProperties":false,"required":["unitId","targetUnitId","operation"],"properties":{"unitId":{"$ref":"#/$defs/id"},"targetUnitId":{"$ref":"#/$defs/id"},"operation":{"enum":["attack","hold","technique","withdraw"]},"advance":{"type":"integer","minimum":1,"maximum":1000000000},"techniqueId":{"$ref":"#/$defs/id"}}}}},
+          {"properties":{"domain":{"const":"treaties"},"action":{"const":"draftTreaty"},"args":{"type":"object","additionalProperties":false,"required":["treatyId","revision","clauseId","counterpartyId","obligorId","actionType","startWeekIndex","endWeekIndex","exit","penalty","disclosure","proofRef"],"properties":{"treatyId":{"$ref":"#/$defs/id"},"revision":{"type":"integer","minimum":1,"maximum":1000000000},"clauseId":{"$ref":"#/$defs/id"},"counterpartyId":{"$ref":"#/$defs/id"},"obligorId":{"$ref":"#/$defs/id"},"actionType":{"enum":["truce","peace","nonAggression","alliance","passage","trade","aid","jointAttack","grain","gold","cession","tribute","protection"]},"startWeekIndex":{"type":"integer","minimum":-1000000000,"maximum":1000000000},"endWeekIndex":{"type":"integer","minimum":-1000000000,"maximum":1000000000},"exit":{"enum":["expiry","notice"]},"penalty":{"$ref":"#/$defs/score"},"disclosure":{"enum":["public","secret"]},"proofRef":{"$ref":"#/$defs/id"},"targetCityId":{"$ref":"#/$defs/id"},"theaterId":{"$ref":"#/$defs/id"},"enemyId":{"$ref":"#/$defs/id"},"roadId":{"$ref":"#/$defs/id"},"tariffPermille":{"type":"integer","minimum":-1000000000,"maximum":1000000000},"etaWeekIndex":{"type":"integer","minimum":-1000000000,"maximum":1000000000},"required":{"type":"integer","minimum":1,"maximum":1000000000},"minimumPermille":{"type":"integer","minimum":1,"maximum":1000000000},"graceWeeks":{"type":"integer","minimum":1,"maximum":1000000000},"experimentalFlex":{"type":"boolean"},"excuse":{"enum":["none","closure"]}}}}},
+          {"properties":{"domain":{"const":"treaties"},"action":{"const":"signTreaty"},"args":{"type":"object","additionalProperties":false,"required":["treatyId","revision","clauseId","counterpartyId"],"properties":{"treatyId":{"$ref":"#/$defs/id"},"revision":{"type":"integer","minimum":1,"maximum":1000000000},"clauseId":{"$ref":"#/$defs/id"},"counterpartyId":{"$ref":"#/$defs/id"}}}}},
+          {"properties":{"domain":{"const":"treaties"},"action":{"const":"revokeAccess"},"args":{"type":"object","additionalProperties":false,"required":["treatyId","revision","clauseId","effectiveWeekIndex"],"properties":{"treatyId":{"$ref":"#/$defs/id"},"revision":{"type":"integer","minimum":1,"maximum":1000000000},"clauseId":{"$ref":"#/$defs/id"},"effectiveWeekIndex":{"type":"integer","minimum":-1000000000,"maximum":1000000000}}}}},
+          {"properties":{"domain":{"const":"treaties"},"action":{"const":"deliver"},"args":{"type":"object","additionalProperties":false,"required":["treatyId","revision","clauseId","fromCityId","amount"],"properties":{"treatyId":{"$ref":"#/$defs/id"},"revision":{"type":"integer","minimum":1,"maximum":1000000000},"clauseId":{"$ref":"#/$defs/id"},"fromCityId":{"$ref":"#/$defs/id"},"amount":{"type":"integer","minimum":1,"maximum":1000000000}}}}},
+          {"properties":{"domain":{"const":"treaties"},"action":{"const":"withdrawAid"},"args":{"type":"object","additionalProperties":false,"required":["treatyId","revision","clauseId"],"properties":{"treatyId":{"$ref":"#/$defs/id"},"revision":{"type":"integer","minimum":1,"maximum":1000000000},"clauseId":{"$ref":"#/$defs/id"}}}}},
+          {"properties":{"domain":{"const":"treaties"},"action":{"const":"classifyCause"},"args":{"type":"object","additionalProperties":false,"required":["targetId","incidentId"],"properties":{"targetId":{"$ref":"#/$defs/id"},"incidentId":{"$ref":"#/$defs/id"}}}}},
+          {"properties":{"domain":{"const":"treaties"},"action":{"const":"declareWar"},"args":{"type":"object","additionalProperties":false,"required":["targetId","cause"],"properties":{"targetId":{"$ref":"#/$defs/id"},"cause":{"enum":["confirmed","suspected","fabricated"]},"incidentId":{"$ref":"#/$defs/id"}}}}},
+          {"properties":{"domain":{"const":"treaties"},"action":{"const":"transferProof"},"args":{"type":"object","additionalProperties":false,"required":["incidentId","recipientId"],"properties":{"incidentId":{"$ref":"#/$defs/id"},"recipientId":{"$ref":"#/$defs/id"},"copy":{"enum":["clue","verified"]}}}}},
+          {"properties":{"domain":{"const":"treaties"},"action":{"const":"publishProof"},"args":{"type":"object","additionalProperties":false,"required":["incidentId"],"properties":{"incidentId":{"$ref":"#/$defs/id"}}}}},
+          {"properties":{"domain":{"const":"treaties"},"action":{"const":"reviewProof"},"args":{"type":"object","additionalProperties":false,"required":["incidentId"],"properties":{"incidentId":{"$ref":"#/$defs/id"}}}}},
+          {"properties":{"domain":{"const":"treaties"},"action":{"const":"sanction"},"args":{"type":"object","additionalProperties":false,"required":["campaignId","noticeId","targetId","responseType"],"properties":{"campaignId":{"$ref":"#/$defs/id"},"noticeId":{"$ref":"#/$defs/id"},"targetId":{"$ref":"#/$defs/id"},"responseType":{"enum":["embargo","sever","expedition","cession","compensation"]}}}}},
+          {"properties":{"domain":{"const":"treaties"},"action":{"const":"respondSanction"},"args":{"type":"object","additionalProperties":false,"required":["campaignId","decision","baseWillingness"],"properties":{"campaignId":{"$ref":"#/$defs/id"},"decision":{"enum":["accept","refuse"]},"baseWillingness":{"$ref":"#/$defs/score"}}}}},
+          {"properties":{"domain":{"const":"war"},"action":{"const":"march"},"args":{"type":"object","additionalProperties":false,"required":["unitId","toCityId"],"properties":{"unitId":{"$ref":"#/$defs/id"},"toCityId":{"$ref":"#/$defs/id"},"policy":{"enum":["engage","evade","breakthrough"]}}}}},
+          {"properties":{"domain":{"const":"war"},"action":{"const":"reinforce"},"args":{"type":"object","additionalProperties":false,"required":["unitId","targetUnitId"],"properties":{"unitId":{"$ref":"#/$defs/id"},"targetUnitId":{"$ref":"#/$defs/id"},"policy":{"enum":["engage","evade","breakthrough"]}}}}},
+          {"properties":{"domain":{"const":"war"},"action":{"const":"intercept"},"args":{"type":"object","additionalProperties":false,"required":["unitId","targetUnitId"],"properties":{"unitId":{"$ref":"#/$defs/id"},"targetUnitId":{"$ref":"#/$defs/id"}}}}},
+          {"properties":{"domain":{"const":"war"},"action":{"const":"siege"},"args":{"type":"object","additionalProperties":false,"required":["unitId","cityId","method"],"properties":{"unitId":{"$ref":"#/$defs/id"},"cityId":{"$ref":"#/$defs/id"},"method":{"enum":["assault","flood","fire","tunnel","blockade","persuade","insider","feint"]},"encirclement":{"$ref":"#/$defs/score"},"tunnelWeeks":{"type":"integer","minimum":1,"maximum":1000000000},"experimentalBands":{"type":"boolean"},"initialEffect":{"enum":["breachLevee","igniteStores"]}}}}},
+          {"properties":{"domain":{"const":"war"},"action":{"const":"liftSiege"},"args":{"type":"object","additionalProperties":false,"required":["unitId"],"properties":{"unitId":{"$ref":"#/$defs/id"}}}}},
+          {"properties":{"domain":{"const":"war"},"action":{"const":"openGate"},"args":{"type":"object","additionalProperties":false,"required":["cityId","factionId","method"],"properties":{"cityId":{"$ref":"#/$defs/id"},"factionId":{"$ref":"#/$defs/id"},"method":{"enum":["persuade","insider"]},"campaignId":{"$ref":"#/$defs/id"}}}}},
+          {"properties":{"domain":{"const":"war"},"action":{"const":"bindCampaign"},"args":{"type":"object","additionalProperties":false,"required":["campaignId","theaterId","source","writeback"],"properties":{"campaignId":{"$ref":"#/$defs/id"},"theaterId":{"$ref":"#/$defs/id"},"source":{"enum":["mainline","historical","hypothetical","challenge"]},"writeback":{"enum":["full","story","mirror"]}}}}},
+          {"properties":{"domain":{"const":"war"},"action":{"const":"endCampaign"},"args":{"type":"object","additionalProperties":false,"required":["campaignId"],"properties":{"campaignId":{"$ref":"#/$defs/id"}}}}}]}
+      ]
+    },
+    "fact": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["weekIndex", "kind", "roadId", "open"],
+          "properties": {
+            "weekIndex": { "$ref": "#/$defs/count" },
+            "kind": { "const": "road" },
+            "roadId": { "$ref": "#/$defs/id" },
+            "open": { "type": "boolean" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["weekIndex", "kind", "cityId", "encirclement"],
+          "properties": {
+            "weekIndex": { "$ref": "#/$defs/count" },
+            "kind": { "const": "siege" },
+            "cityId": { "$ref": "#/$defs/id" },
+            "encirclement": { "$ref": "#/$defs/score" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["weekIndex", "kind", "incidentId", "actorId", "victimId", "loss", "release"],
+          "properties": {
+            "weekIndex": { "$ref": "#/$defs/count" },
+            "kind": { "const": "incident" },
+            "incidentId": { "$ref": "#/$defs/id" },
+            "actorId": { "$ref": "#/$defs/id" },
+            "victimId": { "$ref": "#/$defs/id" },
+            "loss": { "$ref": "#/$defs/count" },
+            "release": { "enum": ["private", "W5", "C4"] }
+          }
+        }
+      ]
+    }
+  }
+}

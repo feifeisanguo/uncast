@@ -1,0 +1,14 @@
+[
+  {"field":"alienation","event":"alienation","phase":"C6"},
+  {"field":"attrition","event":"attrition","phase":"W6"},
+  {"field":"battleEnded","event":"battleEnded","phase":"W6"},
+  {"field":"battleResolved","event":"battleResolved","phase":"W6"},
+  {"field":"battleRound","event":"battleRound","phase":"W6"},
+  {"field":"careProgress","event":"careProgress","phase":"W6"},
+  {"field":"cityTaken","event":"cityTaken","phase":"W6"},
+  {"field":"controlSettled","event":"controlSettled","phase":"C6"},
+  {"field":"fed","event":"fed","phase":"W6"},
+  {"field":"produced","event":"produced","phase":"W6"},
+  {"field":"rejoined","event":"rejoined","phase":"W6"},
+  {"field":"rested","event":"rested","phase":"W6"}
+]

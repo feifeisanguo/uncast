@@ -1,0 +1,31 @@
+{
+  "id": "siege",
+  "version": "1.0.0",
+  "protocolVersion": 1,
+  "description": "结算缺粮、围困造成的士气与民心损耗、逃兵、溃走及军籍转池。",
+  "modules": {
+    "content": {
+      "entry": "coefficients.json"
+    },
+    "rules": {
+      "entry": "rules.json",
+      "runtime": "declarative"
+    }
+  },
+  "state": {
+    "tier": "L0"
+  },
+  "capabilities": {
+    "read": [
+      "unit"
+    ],
+    "propose": [
+      "attrition"
+    ]
+  },
+  "dependencies": {
+    "contracts": {
+      "military.ration": "1.0.0"
+    }
+  }
+}

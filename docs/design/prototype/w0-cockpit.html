@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>未落 · W0 席位驾驶舱（静态页面原型）</title>
+<style>
+:root {
+  --paper: #f1ece0;
+  --paper-2: #faf8f1;
+  --paper-3: #e9e2d2;
+  --ink: #2c271f;
+  --ink-soft: #6d6456;
+  --line: #d5cbb6;
+  --seal: #9b3c31;
+  --seal-soft: #f6e8e4;
+  --jade: #3e6c5b;
+  --jade-soft: #e6efe9;
+  --amber: #8a682d;
+  --amber-soft: #f6eedb;
+  --serif: "Songti SC", "Noto Serif SC", "SimSun", Georgia, serif;
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; background: var(--paper); color: var(--ink); font-family: var(--sans); font-size: 13px; line-height: 1.55; }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+.topbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 20px; background: var(--paper-2); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.brand { display: flex; align-items: baseline; gap: 10px; }
+.brand h1 { margin: 0; font-family: var(--serif); font-size: 20px; font-weight: 500; letter-spacing: 2px; }
+.brand .sub { color: var(--ink-soft); font-size: 12px; }
+.badge { display: inline-block; padding: 2px 8px; border: 1px solid var(--seal); color: var(--seal); background: var(--seal-soft); border-radius: 3px; font-size: 11px; letter-spacing: .5px; }
+.clock { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.clock .meta { font-family: var(--mono); font-size: 11px; color: var(--ink-soft); }
+.phase-strip { display: flex; gap: 3px; align-items: center; flex-wrap: wrap; }
+.phase-step { padding: 2px 6px; border: 1px solid var(--line); border-radius: 3px; font-family: var(--mono); font-size: 11px; color: var(--ink-soft); background: var(--paper); }
+.phase-step.active { border-color: var(--seal); color: var(--seal); background: var(--seal-soft); font-weight: 600; }
+.phase-sep { color: var(--line); padding: 0 3px; }
+.notice { margin: 10px 20px 0; padding: 8px 12px; border-left: 3px solid var(--amber); background: var(--amber-soft); color: #5c4720; font-size: 12px; }
+.layout { display: grid; grid-template-columns: 288px minmax(420px, 1fr) 320px; gap: 12px; padding: 12px 20px 20px; align-items: start; }
+.panel { background: var(--paper-2); border: 1px solid var(--line); border-radius: 6px; }
+.card { padding: 12px 14px; border-bottom: 1px solid var(--line); }
+.card:last-child { border-bottom: none; }
+.card h2 { margin: 0 0 8px; font-family: var(--serif); font-size: 14px; font-weight: 500; letter-spacing: 1px; display: flex; align-items: center; justify-content: space-between; }
+.card h2 .hint { font-family: var(--sans); font-size: 11px; color: var(--ink-soft); letter-spacing: 0; font-weight: 400; }
+.kv { display: flex; justify-content: space-between; gap: 8px; padding: 2px 0; font-size: 12px; }
+.kv .k { color: var(--ink-soft); }
+.kv .v { font-family: var(--mono); text-align: right; }
+.wal-bar { height: 7px; background: var(--paper-3); border-radius: 4px; overflow: hidden; margin: 6px 0 8px; }
+.wal-fill { height: 100%; background: var(--jade); width: 100%; transition: width .25s; }
+.pool-row { display: flex; justify-content: space-between; align-items: center; padding: 3px 0; border-top: 1px dashed var(--line); font-size: 11px; }
+.pool-row:first-of-type { border-top: none; }
+.pool-row .name { color: var(--ink); }
+.tag { display: inline-block; padding: 1px 5px; border-radius: 3px; font-size: 10px; border: 1px solid var(--line); color: var(--ink-soft); background: var(--paper); }
+.tag.seal { border-color: var(--seal); color: var(--seal); background: var(--seal-soft); }
+.tag.jade { border-color: var(--jade); color: var(--jade); background: var(--jade-soft); }
+.tag.amber { border-color: var(--amber); color: var(--amber); background: var(--amber-soft); }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 5px 10px; border: 1px solid var(--line); background: var(--paper); border-radius: 4px; font-size: 12px; }
+.btn:hover:not(:disabled) { border-color: var(--ink-soft); }
+.btn:disabled { opacity: .55; cursor: not-allowed; }
+.btn.primary { background: var(--seal); border-color: var(--seal); color: #fffaf4; }
+.btn.sm { padding: 3px 7px; font-size: 11px; }
+.btn-row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.batch-list { list-style: none; margin: 0; padding: 0; }
+.batch-list li { display: flex; justify-content: space-between; gap: 6px; padding: 4px 0; border-bottom: 1px dashed var(--line); font-size: 11px; }
+.batch-list li:last-child { border-bottom: none; }
+.batch-list .code { font-family: var(--mono); color: var(--ink-soft); font-size: 10px; }
+.msg { margin-top: 8px; padding: 7px 9px; border-radius: 4px; font-size: 11px; border: 1px solid var(--line); background: var(--paper); }
+.msg.err { border-color: var(--seal); background: var(--seal-soft); color: var(--seal); }
+.msg.ok { border-color: var(--jade); background: var(--jade-soft); color: var(--jade); }
+.map-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.map-head h2 { margin: 0; font-family: var(--serif); font-size: 14px; font-weight: 500; letter-spacing: 1px; }
+.layer-row { display: flex; gap: 6px; flex-wrap: wrap; }
+.map-wrap { padding: 8px 12px 4px; }
+#topology { width: 100%; height: auto; display: block; }
+.city-node { cursor: pointer; }
+.city-node:hover .node-ring { stroke: var(--seal); stroke-width: 2; }
+.legend { display: flex; gap: 14px; flex-wrap: wrap; padding: 4px 14px 10px; font-size: 11px; color: var(--ink-soft); }
+.legend i { display: inline-block; width: 10px; height: 10px; margin-right: 4px; vertical-align: -1px; border-radius: 2px; }
+.detail { padding: 10px 14px; border-top: 1px solid var(--line); background: var(--paper); font-size: 12px; min-height: 74px; }
+.detail .title { font-family: var(--serif); font-size: 13px; margin-bottom: 4px; }
+.detail .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 2px 12px; }
+.stream { max-height: 260px; overflow: auto; }
+.stream-item { padding: 6px 0; border-bottom: 1px dashed var(--line); font-size: 11px; }
+.stream-item:last-child { border-bottom: none; }
+.stream-item .seq { font-family: var(--mono); color: var(--seal); margin-right: 6px; }
+.stream-item .when { color: var(--ink-soft); font-family: var(--mono); font-size: 10px; }
+.section-note { font-size: 11px; color: var(--ink-soft); margin: -4px 0 6px; }
+.unopened-list { list-style: none; margin: 0; padding: 0; }
+.unopened-list li { padding: 5px 0; border-bottom: 1px dashed var(--line); display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 11px; }
+.unopened-list li:last-child { border-bottom: none; }
+.unopened-list button { border: none; background: none; color: var(--ink); text-align: left; padding: 0; font-size: 11px; }
+.unopened-list button:hover { color: var(--seal); text-decoration: underline; }
+.closed-area { margin-top: 10px; padding: 8px 10px; border: 1px dashed var(--line); border-radius: 4px; background: var(--paper); }
+.closed-area h3 { margin: 0 0 6px; font-family: var(--serif); font-size: 13px; font-weight: 500; }
+.grade-tags { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 6px; }
+.overlay { position: fixed; inset: 0; background: rgba(44, 39, 31, .35); display: none; z-index: 20; }
+.overlay.show { display: block; }
+.drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(420px, 94vw); background: var(--paper-2); border-left: 1px solid var(--line); z-index: 21; transform: translateX(100%); transition: transform .2s; display: flex; flex-direction: column; }
+.drawer.show { transform: translateX(0); }
+.drawer-head { padding: 14px 16px; border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; }
+.drawer-head h2 { margin: 0; font-family: var(--serif); font-size: 15px; font-weight: 500; }
+.drawer-body { padding: 14px 16px; overflow: auto; flex: 1; }
+.tabs { display: flex; gap: 5px; flex-wrap: wrap; margin-bottom: 12px; }
+.tab { padding: 4px 8px; border: 1px solid var(--line); background: var(--paper); border-radius: 4px; font-size: 11px; }
+.tab.active { border-color: var(--seal); color: var(--seal); background: var(--seal-soft); }
+.field { margin-bottom: 10px; }
+.field label { display: block; font-size: 11px; color: var(--ink-soft); margin-bottom: 3px; }
+.field select, .field input { width: 100%; padding: 5px 7px; border: 1px solid var(--line); background: var(--paper); border-radius: 4px; }
+.cost-note { padding: 8px 10px; border: 1px solid var(--line); background: var(--paper); border-radius: 4px; font-size: 11px; }
+.modal { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(440px, 92vw); background: var(--paper-2); border: 1px solid var(--line); border-radius: 6px; padding: 16px 18px; z-index: 22; display: none; }
+.modal.show { display: block; }
+.modal h3 { margin: 0 0 8px; font-family: var(--serif); font-size: 14px; font-weight: 500; }
+.modal p { margin: 0 0 10px; font-size: 12px; color: var(--ink-soft); }
+footer { padding: 10px 20px 18px; font-size: 11px; color: var(--ink-soft); border-top: 1px solid var(--line); margin: 0 20px; display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+@media (max-width: 1120px) { .layout { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <h1>未落</h1>
+    <span class="sub">W0 席位驾驶舱</span>
+    <span class="badge">静态页面原型 · mock 数据</span>
+  </div>
+  <div class="clock">
+    <span class="meta">第 1 年 1 月 第 1 周 · weekIndex 0 · worldId reserve</span>
+    <div class="phase-strip" id="phase-strip"></div>
+  </div>
+</header>
+
+<div class="notice">
+  原型说明：本页为静态资源原型，使用与真实接口同形的 mock 数据演示 W0 闭环交互，不连接权威内核、不执行结算。
+  静态页面与权威宿主分离，部署时仅通过同源 <code>/api/*</code> 获取 SeatSessionView 并提交意图；真实验收以内核与黄金用例为准。
+</div>
+
+<main class="layout">
+  <aside class="panel">
+    <div class="card">
+      <h2>席位与授权 <span class="hint">ROLE-001</span></h2>
+      <div class="kv"><span class="k">席位</span><span class="v">commander</span></div>
+      <div class="kv"><span class="k">势力</span><span class="v">north</span></div>
+      <div class="kv"><span class="k">人物 / 职位</span><span class="v">投影未接入</span></div>
+      <div class="kv"><span class="k">规则版本</span><span class="v">d4.7 · zero</span></div>
+      <div class="kv"><span class="k">纪元</span><span class="v">era 0</span></div>
+    </div>
+
+    <div class="card">
+      <h2>预算与四池 <span class="hint">ROLE-002 / 003 / 004</span></h2>
+      <div class="kv"><span class="k">周操作 WAL 余 / 上限</span><span class="v" id="wal-text">3 / 3</span></div>
+      <div class="wal-bar"><div class="wal-fill" id="wal-fill"></div></div>
+      <div class="pool-row"><span class="name">factionQuota · 势力季额度</span><span class="tag amber">未开放</span></div>
+      <div class="pool-row"><span class="name">cityWorkOrder · 城任务信</span><span class="tag amber">未开放</span></div>
+      <div class="pool-row"><span class="name">tacticalReserve · 战术预备</span><span class="tag amber">未开放</span></div>
+      <div class="pool-row"><span class="name">高级计划 已用 / 上限</span><span class="tag amber">未开放</span></div>
+      <div class="section-note" style="margin-top:6px">四池按归属分账、互不兑付；当前切片仅展示 WAL。</div>
+    </div>
+
+    <div class="card">
+      <h2>当前决策窗 <span class="hint">W0</span></h2>
+      <div class="kv"><span class="k">windowId</span><span class="v">W0.0</span></div>
+      <div class="kv"><span class="k">phase / weekIndex</span><span class="v">W0 / 0</span></div>
+      <div class="kv"><span class="k">status</span><span class="v">open</span></div>
+      <div class="kv"><span class="k">deadline</span><span class="v">宿主事实未接入</span></div>
+      <div class="btn-row">
+        <button class="btn sm" id="btn-open-drawer">打开 W0 下令抽屉</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>W0 批次与收据 <span class="hint">INTENT-001</span></h2>
+      <ul class="batch-list" id="batch-list"><li><span class="code">尚未加入动作</span><span>0 WAL</span></li></ul>
+      <div class="kv" style="margin-top:6px"><span class="k">本批费用合计</span><span class="v" id="batch-cost">0 WAL</span></div>
+      <div class="btn-row">
+        <button class="btn primary" id="btn-submit">提交批次</button>
+        <button class="btn sm" id="btn-resend" title="演示幂等与冲突">同号重送测试</button>
+      </div>
+      <div id="submit-msg"></div>
+      <div id="receipts"></div>
+    </div>
+  </aside>
+
+  <section class="panel">
+    <div class="map-head">
+      <h2>疆域 · 抽象拓扑图 <span class="tag jade">默认档</span></h2>
+      <div class="layer-row">
+        <button class="btn sm" id="btn-layer-geo">地理档 · 未开放</button>
+        <button class="btn sm" id="btn-layer-tri">三权明细 · 未开放</button>
+        <button class="btn sm" id="btn-advance">原型演示推进至 W6</button>
+      </div>
+    </div>
+    <div class="map-wrap">
+      <svg id="topology" viewBox="0 0 600 400" role="img" aria-label="抽象城池拓扑图">
+        <defs>
+          <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M2 1L8 5L2 9" fill="none" stroke="#8a682d" stroke-width="1.5"/>
+          </marker>
+        </defs>
+        <rect x="8" y="8" width="584" height="384" rx="6" fill="#f6f2e8" stroke="#d5cbb6" stroke-width="1"/>
+        <g font-family="monospace" font-size="10" fill="#8c8272">
+          <text x="20" y="28">抽象拓扑 · 非地理底图 · 坐标不进入协议与结算</text>
+          <text x="20" y="382">north = A/B/C/D · south = E</text>
+        </g>
+        <g id="edges"></g>
+        <g id="nodes"></g>
+        <g id="transit" style="display:none">
+          <line x1="110" y1="100" x2="290" y2="100" stroke="#8a682d" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#arrow)"/>
+          <text x="178" y="86" font-size="10" fill="#8a682d">运粮在途（原型模拟）</text>
+        </g>
+      </svg>
+    </div>
+    <div class="legend">
+      <span><i style="background:#3e6c5b"></i>north 城池</span>
+      <span><i style="background:#9b3c31"></i>south 城池</span>
+      <span><i style="background:#b5a98f"></i>通路（标 cost）</span>
+      <span><i style="background:#c96b5b"></i>断路（剧本事实）</span>
+      <span><i style="background:#8a682d"></i>围困 / 在途</span>
+    </div>
+    <div class="detail" id="detail">
+      <div class="title">点击城池或部队查看投影字段</div>
+      <div style="color:var(--ink-soft)">城池与道路来自席位投影；三权明细与城库真账当前属「未开放」，不在此展示。</div>
+    </div>
+  </section>
+
+  <aside class="panel">
+    <div class="card">
+      <h2>邸报与事件流 <span class="hint">VIEW-001</span></h2>
+      <div class="section-note">过程消息 · 不占正式 seq、不作已入账</div>
+      <div class="stream" id="process-stream"></div>
+      <div class="section-note" style="margin-top:10px">正式入账 · 仅 W6 / C6 后前进</div>
+      <div class="stream" id="committed-stream"></div>
+    </div>
+    <div class="card closed-area">
+      <h3>「未开放」区</h3>
+      <div class="grade-tags">
+        <span class="tag jade">已核</span><span class="tag">部分</span>
+        <span class="tag amber">未验证</span><span class="tag">提案</span><span class="tag seal">能力范围外</span>
+      </div>
+      <ul class="unopened-list" id="unopened-list"></ul>
+      <div class="section-note" style="margin-top:8px">点击条目查看统一禁用原因；不模拟执行、不返回伪造值。</div>
+    </div>
+  </aside>
+</main>
+
+<footer>
+  <span>静态与权威宿主分离 · 本文件仅作页面原型，不代表规则实现或验收通过</span>
+  <span>视觉：邸报案卷风 · 底图：抽象拓扑默认档</span>
+</footer>
+
+<div class="overlay" id="overlay"></div>
+<div class="drawer" id="drawer">
+  <div class="drawer-head">
+    <h2>W0 下令 · 白名单动作</h2>
+    <button class="btn sm" id="btn-close-drawer">关闭</button>
+  </div>
+  <div class="drawer-body">
+    <div class="section-note">参数由协议签名派生，费用以核价回执为准；批次先整单预检再预留，超额整单拒绝、不排队、不顺延。</div>
+    <div class="tabs" id="action-tabs"></div>
+    <div id="action-form"></div>
+    <div class="btn-row"><button class="btn primary" id="btn-add-batch">加入批次</button></div>
+    <div class="msg" id="drawer-msg"></div>
+  </div>
+</div>
+
+<div class="modal" id="modal">
+  <h3 id="modal-title"></h3>
+  <p id="modal-body"></p>
+  <div class="btn-row"><button class="btn" id="btn-close-modal">知道了</button></div>
+</div>
+
+<script>
+const MOCK = {
+  worldId: 'reserve', weekIndex: 0, phase: 'W0', windowId: 'W0.0',
+  remaining: 3, limit: 3,
+  cities: [
+    {id:'A', x:110, y:100, faction:'north', grain:20, gold:0, agriculture:50, commerce:25, morale:70, security:70, alienation:0, shortage:false},
+    {id:'B', x:290, y:100, faction:'north', grain:0, gold:0, agriculture:0, commerce:0, morale:70, security:70, alienation:0, shortage:false},
+    {id:'C', x:470, y:210, faction:'north', grain:9, gold:0, agriculture:0, commerce:0, morale:70, security:70, alienation:19, shortage:false, siegeHint:'W2 围困 60'},
+    {id:'D', x:290, y:320, faction:'north', grain:0, gold:0, agriculture:0, commerce:0, morale:70, security:70, alienation:0, shortage:false},
+    {id:'E', x:110, y:320, faction:'south', grain:0, gold:0, agriculture:0, commerce:0, morale:70, security:70, alienation:0, shortage:false}
+  ],
+  roads: [
+    {id:'AB', from:'A', to:'B', cost:1, penalty:40, open:false, note:'W0 断路'},
+    {id:'BC', from:'B', to:'C', cost:1, penalty:0, open:true},
+    {id:'AD', from:'A', to:'D', cost:2, penalty:30, open:true, note:'W1 断路'},
+    {id:'DC', from:'D', to:'C', cost:2, penalty:0, open:true}
+  ],
+  unit: {id:'garrison', cityId:'C', faction:'north', troopCount:100, morale:70, rationLineId:'original'}
+};
+const ACTIONS = {
+  sendGrain: {label:'sendGrain · 运粮', wal:1, fields:[
+    {name:'fromCityId', label:'起点城 fromCityId', type:'city'},
+    {name:'toCityId', label:'目标城 toCityId', type:'city'},
+    {name:'amount', label:'粮数 amount（整数）', type:'int', value:'10'}
+  ]},
+  train: {label:'train · 训练', wal:1, fields:[{name:'unitId', label:'部队 unitId', type:'unit'}]},
+  rest: {label:'rest · 休整', wal:1, fields:[{name:'unitId', label:'部队 unitId', type:'unit'}]},
+  recover: {label:'recover · 恢复', wal:1, fields:[{name:'unitId', label:'部队 unitId', type:'unit'}]},
+  hold: {label:'hold · 驻守', wal:1, fields:[{name:'unitId', label:'部队 unitId', type:'unit'}]},
+  'tactics.mode': {label:'tactics.mode · 战术模式', wal:0, fields:[
+    {name:'mode', label:'mode', type:'enum', options:['auto','manual']}
+  ]}
+};
+const UNOPENED = [
+  ['已核 · 已开放项', '已核', 'W0 白名单动作：sendGrain / train / rest / recover / hold / tactics.mode，以及 WAL 余额展示。'],
+  ['部分 · 城池与军籍账本', '部分', '城池内政细账、军籍批次与恢复凭单属部分核验证据，投影白名单尚未完整接入，当前只展示公开字段。'],
+  ['未验证 · 情报案卷四档', '未验证', '证据四档、公示许可、识人区间与情报矛盾尚无完整席位投影，禁止以模拟结果填充。'],
+  ['提案 · 季四池与命途', '提案', '四池分账、季末 C5 私有候选与政体/争先试验均未显式启用，不提供界面开关。'],
+  ['能力范围外 · M2/M3/W4/C5', '能力范围外', '月令承诺揭示、W4 方次窗、C5 私有答窗属独立窗口状态机；L6 他方密令、插件换包与开发端 trace/lock/完整存档永不进入玩家界面。'],
+  ['能力范围外 · 游戏底图', '能力范围外', '三国志 10/13 地图因地图合规与素材版权不可用作底图；当前默认抽象拓扑图，地理档改用合规底图方案，实现阶段接入。']
+];
+const state = {
+  remaining: 3, batch: [], activeAction: 'sendGrain',
+  submitted: [], receipts: [], seq: 1,
+  process: [{text:'原型初始化：窗口 W0.0 已开放，等待 W0 意图。', when:'W0', status:'准备'}],
+  committed: [{seq:1, text:'创世公开锚点 · worldId=reserve · randomProfile=zero（原型示例）', when:'Genesis'}]
+};
+const $ = id => document.getElementById(id);
+function esc(s){ return String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function openModal(title, body){ $('modal-title').textContent = title; $('modal-body').textContent = body; $('modal').classList.add('show'); $('overlay').classList.add('show'); }
+function closeModal(){ $('modal').classList.remove('show'); if(!$('drawer').classList.contains('show')) $('overlay').classList.remove('show'); }
+
+function renderPhases(){
+  const groups = [['M0','M1','M2','M3','M4'], ['W0','W1','W2','W3','W4','W5','W6'], ['C1','C2','C3','C4','C5','C6']];
+  $('phase-strip').innerHTML = groups.map((g,i) => (i ? '<span class="phase-sep">|</span>' : '') +
+    g.map(p => '<span class="phase-step' + (p === state.phase ? ' active' : '') + '">' + p + '</span>').join('')).join('');
+}
+function renderBudget(){
+  $('wal-text').textContent = state.remaining + ' / ' + MOCK.limit;
+  $('wal-fill').style.width = (state.remaining / MOCK.limit * 100) + '%';
+}
+function renderMap(){
+  const pos = Object.fromEntries(MOCK.cities.map(c => [c.id, c]));
+  $('edges').innerHTML = MOCK.roads.map(r => {
+    const a = pos[r.from], b = pos[r.to];
+    const stroke = r.open ? '#b5a98f' : '#c96b5b';
+    const dash = r.open ? '' : ' stroke-dasharray="6 4"';
+    const midx = (a.x + b.x) / 2, midy = (a.y + b.y) / 2;
+    return '<line x1="'+a.x+'" y1="'+a.y+'" x2="'+b.x+'" y2="'+b.y+'" stroke="'+stroke+'" stroke-width="2"'+dash+'/>' +
+      '<text x="'+midx+'" y="'+(midy-6)+'" text-anchor="middle" font-size="10" font-family="monospace" fill="'+(r.open?'#6d6456':'#9b3c31')+'">'+
+      r.id+' cost '+r.cost+(r.open?'':' · 断')+'</text>';
+  }).join('');
+  $('nodes').innerHTML = MOCK.cities.map(c => {
+    const fill = c.faction === 'north' ? '#3e6c5b' : '#9b3c31';
+    return '<g class="city-node" data-city="'+c.id+'">' +
+      '<circle class="node-ring" cx="'+c.x+'" cy="'+c.y+'" r="20" fill="'+fill+'" stroke="#faf8f1" stroke-width="3"/>' +
+      '<text x="'+c.x+'" y="'+(c.y+4)+'" text-anchor="middle" font-size="14" fill="#fffaf4" font-family="serif">'+c.id+'</text>' +
+      '<text x="'+c.x+'" y="'+(c.y+34)+'" text-anchor="middle" font-size="10" fill="#6d6456" font-family="monospace">'+c.faction+' 粮'+c.grain+'</text>' +
+      (c.siegeHint ? '<text x="'+c.x+'" y="'+(c.y-28)+'" text-anchor="middle" font-size="10" fill="#8a682d">'+c.siegeHint+'</text>' : '') +
+      '</g>';
+  }).join('') +
+    '<g class="city-node" data-unit="garrison">' +
+    '<rect x="'+(MOCK.unit.x||430)+'" y="'+(MOCK.unit.y||250)+'" width="86" height="20" rx="3" fill="#f6eedb" stroke="#8a682d" stroke-width="1"/>' +
+    '<text x="'+(MOCK.unit.x||430)+7+'" y="'+(MOCK.unit.y||250)+14+'" font-size="10" fill="#6b5222" font-family="monospace">garrison 100 人</text>' +
+    '</g>';
+}
+function renderBatch(){
+  const cost = state.batch.reduce((n,b) => n + ACTIONS[b.kind].wal, 0);
+  $('batch-cost').textContent = cost + ' WAL';
+  $('batch-list').innerHTML = state.batch.length
+    ? state.batch.map((b,i) => '<li><span>'+esc(ACTIONS[b.kind].label)+' <span class="code">'+esc(JSON.stringify(b.args))+'</span></span><span>'+ACTIONS[b.kind].wal+' WAL <button class="btn sm" data-remove="'+i+'" style="margin-left:4px;padding:0 4px">×</button></span></li>').join('')
+    : '<li><span class="code">尚未加入动作</span><span>0 WAL</span></li>';
+}
+function renderStreams(){
+  $('process-stream').innerHTML = state.process.map(p =>
+    '<div class="stream-item"><span class="tag amber">'+esc(p.status)+'</span> <span class="when">'+esc(p.when)+'</span> '+esc(p.text)+'</div>').join('');
+  $('committed-stream').innerHTML = state.committed.map(e =>
+    '<div class="stream-item"><span class="seq">seq '+e.seq+'</span><span class="when">'+esc(e.when)+'</span> '+esc(e.text)+'</div>').join('');
+}
+function renderUnopened(){
+  $('unopened-list').innerHTML = UNOPENED.map((u,i) =>
+    '<li><button data-unopened="'+i+'">'+esc(u[0])+'</button><span class="tag '+(u[1]==='能力范围外'?'seal':u[1]==='提案'?'amber':'')+'">'+esc(u[1])+'</span></li>').join('');
+}
+function renderReceipts(){
+  $('receipts').innerHTML = state.receipts.map(r =>
+    '<div class="msg '+(r.ok?'ok':'err')+'"><strong>'+esc(r.status)+'</strong> · '+esc(r.id)+' · '+esc(r.note)+'</div>').join('');
+}
+function renderAll(){ renderPhases(); renderBudget(); renderMap(); renderBatch(); renderStreams(); renderUnopened(); renderReceipts(); }
+
+function renderActionForm(){
+  const spec = ACTIONS[state.activeAction];
+  $('action-tabs').innerHTML = Object.keys(ACTIONS).map(k =>
+    '<button class="tab'+(k===state.activeAction?' active':'')+'" data-action="'+esc(k)+'">'+esc(k)+'</button>').join('');
+  $('action-form').innerHTML = spec.fields.map(f => {
+    let control;
+    if(f.type === 'city') control = '<select name="'+f.name+'">'+MOCK.cities.map(c => '<option value="'+c.id+'">'+c.id+' ('+c.faction+')</option>').join('')+'</select>';
+    else if(f.type === 'unit') control = '<select name="'+f.name+'"><option value="garrison">garrison (C, 100 人)</option></select>';
+    else if(f.type === 'enum') control = '<select name="'+f.name+'">'+f.options.map(o => '<option value="'+o+'">'+o+'</option>').join('')+'</select>';
+    else control = '<input name="'+f.name+'" type="number" min="1" step="1" value="'+(f.value||'1')+'">';
+    return '<div class="field"><label>'+esc(f.label)+'</label>'+control+'</div>';
+  }).join('') +
+  '<div class="cost-note">预计费用：<strong>'+spec.wal+' WAL</strong> · 当前余额 '+state.remaining+' WAL · 隐藏费用与授权缺口由权威核心裁定，拒绝仅返回授权原因。</div>';
+}
+function openDrawer(preset){
+  $('overlay').classList.add('show'); $('drawer').classList.add('show');
+  if(preset && preset.action){ state.activeAction = preset.action; }
+  renderActionForm();
+  if(preset && preset.fields){
+    Object.entries(preset.fields).forEach(([k,v]) => { const el = $('action-form').querySelector('[name="'+k+'"]'); if(el) el.value = v; });
+  }
+}
+function closeDrawer(){ $('drawer').classList.remove('show'); $('overlay').classList.remove('show'); }
+
+$('btn-open-drawer').addEventListener('click', () => openDrawer());
+$('btn-close-drawer').addEventListener('click', closeDrawer);
+$('btn-close-modal').addEventListener('click', closeModal);
+$('overlay').addEventListener('click', () => { closeDrawer(); closeModal(); });
+$('action-tabs').addEventListener('click', e => {
+  const btn = e.target.closest('[data-action]'); if(!btn) return;
+  state.activeAction = btn.dataset.action; renderActionForm();
+});
+$('btn-add-batch').addEventListener('click', () => {
+  const spec = ACTIONS[state.activeAction], args = {};
+  spec.fields.forEach(f => {
+    const el = $('action-form').querySelector('[name="'+f.name+'"]');
+    args[f.name] = f.type === 'int' ? Number(el.value) : el.value;
+  });
+  if(spec.fields.some(f => f.type === 'int' && (!Number.isSafeInteger(args[f.name]) || args[f.name] <= 0))){
+    $('drawer-msg').className = 'msg err'; $('drawer-msg').textContent = '整单拒绝：整数参数必须为正安全整数，未加入批次。'; return;
+  }
+  state.batch.push({kind:state.activeAction, args});
+  renderBatch();
+  $('drawer-msg').className = 'msg ok';
+  $('drawer-msg').textContent = '已加入批次：'+spec.label+'（'+spec.wal+' WAL）。提交时由权威侧整单校验与预留。';
+});
+$('batch-list').addEventListener('click', e => {
+  const btn = e.target.closest('[data-remove]'); if(!btn) return;
+  state.batch.splice(Number(btn.dataset.remove), 1); renderBatch();
+});
+$('btn-submit').addEventListener('click', () => {
+  const box = $('submit-msg');
+  if(!state.batch.length){ box.innerHTML = '<div class="msg err">批次为空，无意图提交。</div>'; return; }
+  const cost = state.batch.reduce((n,b) => n + ACTIONS[b.kind].wal, 0);
+  if(cost > state.remaining){
+    box.innerHTML = '<div class="msg err">整单拒绝：本批需 '+cost+' WAL，当前余 '+state.remaining+' WAL；不排队、不顺延、余额不变。</div>';
+    return;
+  }
+  state.remaining -= cost;
+  const stamp = state.submitted.length + 1;
+  state.batch.forEach(b => {
+    const id = 'w0.0.' + stamp + '.' + b.kind;
+    const record = {id, kind:b.kind, args:b.args, wal:ACTIONS[b.kind].wal, status:'已下令'};
+    state.submitted.push(record);
+    state.receipts.push({ok:true, id, status:'accepted', note:'remaining='+state.remaining+' · 原型模拟收据'});
+    state.process.push({status:'已下令', when:'W0 · 原型', text:id+' · '+b.kind+'（待 W6 正式投影）'});
+  });
+  state.batch = [];
+  box.innerHTML = '<div class="msg ok">原型模拟：'+stamp+' 条意图已受理，状态「已下令」，余额 '+state.remaining+' WAL。真实验收以权威收据为准。</div>';
+  renderAll();
+});
+$('btn-resend').addEventListener('click', () => {
+  const box = $('submit-msg'), first = state.submitted[0];
+  if(!first){ box.innerHTML = '<div class="msg err">尚无已提交意图可重送。</div>'; return; }
+  const dup = Object.assign({}, first.args);
+  const changed = first.kind === 'sendGrain' ? Object.assign({}, dup, {amount: dup.amount + 1}) : dup;
+  if(JSON.stringify(changed) === JSON.stringify(first.args)){
+    box.innerHTML = '<div class="msg ok">同号同内容重送 → 返回原收据 '+first.id+'，不重复扣点（INTENT-001 幂等）。</div>';
+  } else {
+    box.innerHTML = '<div class="msg err">同号改内容重送 → ID_CONFLICT（409），余额保持 '+state.remaining+' WAL。</div>';
+  }
+});
+$('btn-advance').addEventListener('click', () => {
+  if(!state.submitted.length){ openModal('原型演示推进', '尚无「已下令」的 W0 意图。请先加入并提交一个批次，再演示 W6 正式投影。'); return; }
+  state.phase = 'W6'; state.seq += 1;
+  state.submitted.forEach(o => { o.status = '已入账'; });
+  state.process.push({status:'已封账', when:'W6 · 原型', text:'过程消息关闭，本窗已提交，转正式投影。'});
+  state.committed.push({seq:state.seq, text:'W6 正式投影（原型模拟）：'+state.submitted.length+' 条 W0 意图入账；W2 军需、W5 士气/逃兵由权威结算，本原型不计算数值。', when:'W6'});
+  $('transit').style.display = 'none';
+  openModal('原型模拟推进至 W6', '仅演示三态：已下令 → 已入账、过程消息与正式 seq 分区。未执行任何规则计算，页面数值不代表权威结果。');
+  renderAll();
+});
+$('topology').addEventListener('click', e => {
+  const cityEl = e.target.closest('[data-city]'), unitEl = e.target.closest('[data-unit]');
+  if(cityEl){
+    const c = MOCK.cities.find(x => x.id === cityEl.dataset.city);
+    $('detail').innerHTML = '<div class="title">城池 '+c.id+' · '+c.faction+'</div><div class="grid">'+
+      '<span>grain：'+c.grain+'</span><span>gold：'+c.gold+'</span><span>agriculture：'+c.agriculture+'</span>'+
+      '<span>commerce：'+c.commerce+'</span><span>morale：'+c.morale+'</span><span>security：'+c.security+'</span>'+
+      '<span>alienation：'+c.alienation+'</span><span>shortage：'+c.shortage+'</span></div>'+
+      (c.siegeHint ? '<div style="margin-top:4px;color:var(--amber)">剧本公开事实：'+c.siegeHint+'</div>' : '')+
+      '<div style="margin-top:4px;color:var(--ink-soft)">三权分列、城库真账与设施报表：未开放（投影未接入）</div>';
+    openDrawer({action:'sendGrain', fields:{fromCityId:c.id, toCityId: c.id === 'C' ? 'A' : 'C'}});
+  } else if(unitEl){
+    const u = MOCK.unit;
+    $('detail').innerHTML = '<div class="title">部队 '+u.id+' · 驻 '+u.cityId+' · '+u.faction+'</div><div class="grid">'+
+      '<span>troopCount：'+u.troopCount+'</span><span>morale：'+u.morale+'</span><span>rationLineId：'+u.rationLineId+'</span></div>'+
+      '<div style="margin-top:4px;color:var(--ink-soft)">军籍批次、伤俘溃与恢复凭单：未开放（投影未接入）</div>';
+    openDrawer({action:'train', fields:{unitId:u.id}});
+  }
+});
+$('unopened-list').addEventListener('click', e => {
+  const btn = e.target.closest('[data-unopened]'); if(!btn) return;
+  const u = UNOPENED[Number(btn.dataset.unopened)];
+  openModal(u[0] + ' · ' + u[1], u[2]);
+});
+$('btn-layer-geo').addEventListener('click', () => openModal('地理档 · 未开放',
+  '默认档为抽象拓扑图。地理档将在实现阶段按合规底图方案接入腾讯地图 GL JS 代理模式（前端零 key、GCJ-02、默认矢量底图），不采用三国志 10/13 游戏地图素材。'));
+$('btn-layer-tri').addEventListener('click', () => openModal('三权明细 · 未开放',
+  'militaryControlId / administrationId / legalOwnerId 分列需经席位投影白名单接入；当前剧本仅以势力标记示意，军管与「暂控，尚无城权」不在此伪造。'));
+renderAll();
+</script>
+</body>
+</html>

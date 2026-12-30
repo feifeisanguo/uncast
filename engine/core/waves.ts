@@ -1,0 +1,175 @@
+import type {Intent} from '../../protocol/model.ts';
+import type {CompiledRuleset,Digest} from '../../protocol/plugin.ts';
+import type {Action} from '../../protocol/domain.ts';
+import {canonical,compare} from './canonical.ts';
+import {emit,invariant,plugin,fieldMembers,type AcceptedAttack,type Candidate,type Snapshot,type Assault} from './transaction.ts';
+import {runModules} from './modules.ts';
+import {borderOf} from '../domain/border.ts';
+import {atPeace} from '../rules/court.ts';
+import {siegeRound} from '../rules/conquest.ts';
+import {sideWave,wavePlan,withdraw} from '../rules/tactics.ts';
+import {openRound,creditRound,finishEncounter,startEncounter} from '../rules/battle.ts';
+import {components,panel} from '../rules/formation.ts';
+import {creditBatches,formationDamage,zeroCarry} from '../rules/roster.ts';
+import {pursueExit} from '../rules/pursuit.ts';
+import {previewHunger} from '../rules/hunger.ts';
+
+// CLOCK-001: one call to the shared arbiter per live wave, never one per battle.
+// Templates and mode bind at W0. Manual receipts are issued only in their live W4 wave.
+const manualTactic=(i:Intent):i is Action=>i.kind==='act'&&i.domain==='tactics'&&i.action==='order';
+function bindWave(c:Candidate,digest:Digest,wave:1|2,active:AcceptedAttack[]){
+  const s=c.state,weekIndex=s.weekIndex,orders:Action[]=[];
+  const batches=new Map<string,Action[]>();
+  for(const i of c.orders.filter(manualTactic)){
+    const key=canonical([i.seatId,i.batchId??null,i.batchId?null:i.intentId]);
+    const batch=batches.get(key)??[];batch.push(i);batches.set(key,batch);
+  }
+  for(const batch of batches.values()){
+    const waves=batch.map(i=>{
+      const lock=c.attacks.find(x=>x.attackerUnitId===i.args.unitId&&x.targetUnitId===i.args.targetUnitId||
+        x.targetUnitId===i.args.unitId&&x.attackerUnitId===i.args.targetUnitId);
+      return lock?sideWave(lock,String(i.args.unitId)):0;
+    });
+    const mixed=waves.some(n=>n!==waves[0]);
+    if((mixed||!waves[0]?1:waves[0])!==wave)continue;
+    const reason=mixed?'CROSS_WAVE_BATCH':!waves[0]?'BATTLE_NOT_LOCKED':batch.some(i=>!active.some(a=>
+      a.attackerUnitId===i.args.unitId||a.targetUnitId===i.args.unitId))?'BATTLE_ENDED':null;
+    if(reason){
+      for(const i of batch)emit(c,'W4','authority','rejected',{id:i.intentId,seatId:i.seatId,reason});
+    }else orders.push(...batch);
+  }
+  if(!active.length||!s.domains.tactics)return;
+  const window={weekIndex,digest,orders,events:c.events,states:{attacks:active,sideWave:wave,catalog:c.gameplay?.tactics,rosters:s.rosters,rests:c.rests},
+    lockedIds:active.flatMap(fieldMembers),besiegedIds:[],hungryIds:[]};
+  const signals=runModules(s,{...window,phase:'W4'},c.expected,'all',id=>id==='tactics');
+  for(const e of signals)emit(c,'W4',e.ledger,e.kind,e.data,e.source);
+}
+function liveBattle(s:Snapshot,a:AcceptedAttack){
+  return [a.attackerUnitId,a.targetUnitId].every(id=>s.units.some(u=>u.id===id&&u.troopCount&&u.morale));
+}
+function openingWave(c:Candidate,digest:Digest,evaluation:'forward'|'reverse'){
+  const s=c.state,k=c.coefficients;
+  bindWave(c,digest,1,c.attacks.filter(a=>liveBattle(s,a)));
+  const openings=(evaluation==='reverse'?[...c.attacks].reverse():c.attacks).map(attack=>{
+    const {battleId,attackerUnitId,targetUnitId,order}=attack;
+    const ai=s.units.findIndex(u=>u.id===attackerUnitId),di=s.units.findIndex(u=>u.id===targetUnitId);
+    const ar=s.rosters.findIndex(r=>r.unitId===attackerUnitId),dr=s.rosters.findIndex(r=>r.unitId===targetUnitId);
+    invariant(ai>=0&&di>=0&&ar>=0&&dr>=0,'BATTLE_ROSTER');
+    const border=borderOf(s,s.units[ai]!.cityId,s.units[di]!.cityId)!;
+    const plan=wavePlan(s.domains.tactics,battleId),previous=s.encounters.find(e=>e.battleId===battleId);
+    const support=attack.formationIds?.slice(1).map(id=>({unit:s.units.find(u=>u.id===id)!,roster:s.rosters.find(r=>r.unitId===id)!}));
+    const fight={...(support?{support}:{}),...(order?{order}:{}),terrain:border.terrain??'plain',distance:plan?.tactical.distance??border.distance??1,
+      ...(plan?{tactical:plan.tactical}:{}),battleId,attacker:s.units[ai]!,attackerRoster:s.rosters[ar]!,defender:s.units[di]!,defenderRoster:s.rosters[dr]!,
+      coefficients:{baseDamagePermille:k.baseDamagePermille!,deadPermille:k.deadPermille!,woundedPermille:k.woundedPermille!}};
+    const skip=plan?.withdraw&&(order!=='simultaneous'||plan.alsoWithdraw);
+    const opening=skip?null:openRound(fight,previous??startEncounter(battleId,attackerUnitId,targetUnitId));
+    return {attack,ai,di,ar,dr,previous,fight,opening};
+  });
+  // Expose only completed opening positions to the second reservation pass.
+  for(const {opening,ai,di,ar,dr} of openings)if(opening?.reply){
+    s.units[ai]=opening.attacker;s.units[di]=opening.defender;
+    s.rosters[ar]=opening.attackerRoster;s.rosters[dr]=opening.defenderRoster;
+  }
+  return openings;
+}
+// A disposable W3 branch for NET-001. No tentative world or continuation is persisted.
+export function battleWindow(candidate:Candidate,wave:number,digest:Digest){
+  // Match W4 eligibility before either wave, without debiting the W3 snapshot.
+  const hunger=previewHunger(candidate);
+  const morale=new Map(hunger.filter(r=>r.applied).map(r=>[r.unitId,r.morale]));
+  const units=candidate.state.units.map(u=>morale.has(u.id)?{...u,morale:morale.get(u.id)!}:u);
+  const state={...candidate.state,units,rosters:[...candidate.state.rosters]};
+  const draft={...candidate,state,hunger,events:[...candidate.events],expected:{...candidate.expected}};
+  const attacks=wave===1?draft.attacks.filter(a=>liveBattle(state,a)):
+    openingWave(draft,digest,'forward').filter(x=>x.opening?.reply).map(x=>x.attack);
+  return {state,attacks};
+}
+
+// The only live W4 writer. Windows use a disposable projection of the opening above.
+export function resolveWaves(c:Candidate,rules:CompiledRuleset,digest:Digest,evaluation:'forward'|'reverse'){
+  const s=c.state,w=s.weekIndex,k=c.coefficients,phase='W4';
+  // Only a previous week's uncontested clearance can begin gate work.
+  const remaining:Assault[]=[];c.siegeAtStart=s.assaults;
+  for(const task of s.assaults){
+    const a=s.units.find(x=>x.id===task.attackerUnitId)!,b=s.units.find(x=>x.id===task.targetUnitId)!;
+    const index=s.controls.findIndex(x=>x.cityId===b.cityId),control=s.controls[index]!;
+    const city=s.cities.find(x=>x.id===b.cityId)!;
+    const defenders=s.units.some(u=>u.cityId===city.id&&u.ownerId!==a.ownerId&&u.troopCount>0);
+    if(defenders||!a.troopCount||!a.morale||atPeace(s.court,a.ownerId,b.ownerId,w)){emit(c,phase,'authority','assaultStopped',task);continue;}
+    const formation=s.rosters.find(x=>x.unitId===a.id)!;
+    // Ordinary gate: neutral target panel 100, no counter, one final rounding for all components.
+    const power=components(formation).reduce((total,p)=>total+BigInt(p.n)*BigInt(panel({...formation,cohorts:p.cohorts},true,a.morale>=(p.grade==='elite'?75:80)?1150:1000).attackScore),0n);
+    const gateDamage=Number((power*BigInt(k.baseDamagePermille!)+50000n)/100000n);
+    const step=siegeRound(control,city,a,b,gateDamage);
+    const round=task.round+1;
+    emit(c,phase,'material','assaultRound',{battleId:task.battleId,cityId:city.id,stage:step.stage,round,gate:step.control.gateDurability,resistance:step.control.resistanceLeft});
+    if(step.taken)c.taken.push(step.control);
+    else {
+      s.controls=s.controls.map((v,j)=>j===index?step.control:v);
+      if(round<30&&step.stage!=='blocked')remaining.push({...task,round});
+      else emit(c,phase,'authority','assaultStopped',{...task,round});
+    }
+  }
+  s.assaults=remaining;
+  const openings=openingWave(c,digest,evaluation);
+  if(!openings.length)return;
+  bindWave(c,digest,2,openings.filter(x=>x.opening?.reply).map(x=>x.attack));
+  const source=plugin(rules,'W4.battle');
+  const continuing:Snapshot['encounters']=[];
+  // G20: finish disjoint pure battle proposals in either order, then merge by battle ID.
+  const results=openings.map(row=>{
+    const plan=wavePlan(s.domains.tactics,row.attack.battleId);
+    const second=row.attack.order==='defender'?'attacker':'defender';
+    const result=row.opening?.finish(plan?.tactical[second]);
+    return {...row,plan,result};
+  });
+  for(const proposal of results.sort((a,b)=>compare(a.attack.battleId,b.attack.battleId))){
+    const {attack,ai,di,ar,dr,previous,fight,plan,result}=proposal;
+    const next=attack.sustain?result:null;
+    const outcome=result&&(next?result.outcome:creditRound(result));
+    if(outcome){
+      s.units[ai]=outcome.attackerUnit;s.units[di]=outcome.defenderUnit;
+      s.rosters[ar]=outcome.attacker;s.rosters[dr]=outcome.defender;
+      for(const support of outcome.supportRosters??[])s.rosters[s.rosters.findIndex(r=>r.unitId===support.unitId)]=support;
+      emit(c,phase,'material',next?'battleRound':'battleResolved',{...outcome,round:next?.encounter.round??1},source);
+    }
+    if(plan?.withdraw){
+      for(const id of [plan.withdraw,plan.alsoWithdraw])if(id){
+        const [ui,ri]=id===attack.attackerUnitId?[ai,ar] as const:[di,dr] as const;
+        const u=s.units[ui]!;
+        if(!u.troopCount||!u.morale)continue;
+        const exit=withdraw(attack,u,s.rosters[ri]!);
+        s.units[ui]=exit.unit;s.rosters[ri]=exit.roster;
+        emit(c,phase,'material','unitExited',exit.data,'tactics');
+      }
+      const ended=next?.encounter??previous;
+      if(ended)s.rosters=finishEncounter(ended,s.rosters);
+      emit(c,phase,'material','battleEnded',{battleId:attack.battleId,result:'withdrawal',unitId:plan.withdraw,
+        round:result?.encounter.round??previous?.round??0},source);continue;
+    }
+    if(!outcome)throw Error('MISSING_BATTLE_RESULT');
+    if(next)continuing.push({...next.encounter,assault:attack.assault,pursue:attack.pursue});
+    // An explicit pursue order may consume the still-unused attacking slot only when
+    // contact morale has already forced the target out. Never add an extra attack.
+    for(const [target,ri,other,oi] of [[di,dr,ai,ar],[ai,ar,di,dr]] as const){
+      const unit=s.units[target]!,actor=s.units[other]!;
+      if(unit.morale!==0||!unit.troopCount)continue;
+      const allowed=attack.pursue&&target===di&&actor.morale>0&&actor.troopCount>0&&fight.distance===1&&outcome.defenderLoss===0;
+      const hit=allowed?formationDamage(components(s.rosters[oi]!),components(s.rosters[ri]!),actor.morale,0,k.baseDamagePermille!,previous?.attackCarry??zeroCarry(),fight,true):null;
+      const exit=pursueExit(unit,s.rosters[ri]!,hit?.loss??0,attack.battleId,actor.id,hit?.weights);
+      s.units[target]=exit.unit;s.rosters[ri]=exit.roster;
+      if(hit?.loss){
+        const ids=new Set([...exit.affected,...hit.contributors]);
+        s.rosters[ri]=creditBatches(s.rosters[ri]!,ids);s.rosters[oi]=creditBatches(s.rosters[oi]!,ids);
+        if(next){const e=continuing.at(-1)!;e.pendingBatchIds=e.pendingBatchIds.filter(id=>!ids.has(id));}
+      }
+      if(exit.captured){
+        const cohortIds=exit.roster.cohorts.filter(b=>b.status==='captured'&&exit.affected.includes(b.id)).map(b=>b.id);
+        const episodeId=(JSON.parse(attack.battleId) as [string,string])[1];
+        s.custody=[...s.custody,{battleId:attack.battleId,episodeId,captorUnitId:actor.id,unitId:unit.id,count:exit.captured,cohortIds}];
+      }
+      emit(c,phase,'material','unitExited',{battleId:attack.battleId,unitId:unit.id,pursuit:allowed,dead:exit.dead,wounded:exit.wounded,captured:exit.captured,routed:exit.routed});
+    }
+  }
+  s.encounters=continuing;
+}

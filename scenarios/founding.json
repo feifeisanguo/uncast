@@ -1,0 +1,316 @@
+{
+  "genesis": {
+    "worldId": "founding",
+    "worldSeed": "trial-01",
+    "randomProfile": "zero",
+    "cities": [
+      {
+        "id": "A",
+        "ownerId": "north",
+        "capitalId": "A",
+        "agriculture": 50,
+        "commerce": 25,
+        "grain": 500,
+        "gold": 500,
+        "cityMorale": 70,
+        "citySecurity": 70,
+        "alienation": 0,
+        "shortage": false,
+        "populationPersons": 50500
+      },
+      {
+        "id": "B",
+        "ownerId": "north",
+        "capitalId": "A",
+        "agriculture": 0,
+        "commerce": 0,
+        "grain": 500,
+        "gold": 500,
+        "cityMorale": 70,
+        "citySecurity": 70,
+        "alienation": 0,
+        "shortage": false,
+        "populationPersons": 50500
+      },
+      {
+        "id": "C",
+        "ownerId": "north",
+        "capitalId": "A",
+        "agriculture": 0,
+        "commerce": 0,
+        "grain": 500,
+        "gold": 500,
+        "cityMorale": 70,
+        "citySecurity": 70,
+        "alienation": 19,
+        "shortage": false,
+        "populationPersons": 50500
+      },
+      {
+        "id": "D",
+        "ownerId": "north",
+        "capitalId": "A",
+        "agriculture": 0,
+        "commerce": 0,
+        "grain": 500,
+        "gold": 500,
+        "cityMorale": 70,
+        "citySecurity": 70,
+        "alienation": 0,
+        "shortage": false,
+        "populationPersons": 50500
+      },
+      {
+        "id": "E",
+        "ownerId": "south",
+        "capitalId": "E",
+        "agriculture": 0,
+        "commerce": 0,
+        "grain": 500,
+        "gold": 500,
+        "cityMorale": 70,
+        "citySecurity": 70,
+        "alienation": 0,
+        "shortage": false,
+        "populationPersons": 50500
+      },
+      {
+        "id": "N",
+        "ownerId": "neutral",
+        "capitalId": "N",
+        "agriculture": 0,
+        "commerce": 0,
+        "grain": 500,
+        "gold": 500,
+        "cityMorale": 70,
+        "citySecurity": 70,
+        "alienation": 0,
+        "shortage": false,
+        "populationPersons": 357
+      },
+      {
+        "id": "X",
+        "ownerId": "neutral",
+        "capitalId": "N",
+        "agriculture": 0,
+        "commerce": 0,
+        "grain": 500,
+        "gold": 500,
+        "cityMorale": 70,
+        "citySecurity": 70,
+        "alienation": 0,
+        "shortage": false,
+        "populationPersons": 357
+      }
+    ],
+    "roads": [
+      {
+        "id": "AB",
+        "from": "A",
+        "to": "B",
+        "cost": 1,
+        "penalty": 40,
+        "open": true
+      },
+      {
+        "id": "BC",
+        "from": "B",
+        "to": "C",
+        "cost": 1,
+        "penalty": 0,
+        "open": true
+      },
+      {
+        "id": "AD",
+        "from": "A",
+        "to": "D",
+        "cost": 2,
+        "penalty": 30,
+        "open": true
+      },
+      {
+        "id": "DC",
+        "from": "D",
+        "to": "C",
+        "cost": 2,
+        "penalty": 0,
+        "open": true
+      },
+      {
+        "id": "NX",
+        "from": "N",
+        "to": "X",
+        "open": true,
+        "cost": 1,
+        "penalty": 0
+      }
+    ],
+    "units": [
+      {
+        "id": "garrison",
+        "cityId": "C",
+        "ownerId": "north",
+        "rationLineId": "original",
+        "troopCount": 100,
+        "morale": 70,
+        "deserted": 0,
+        "routed": 0
+      },
+      {
+        "id": "raiders",
+        "cityId": "E",
+        "ownerId": "south",
+        "rationLineId": "raiders",
+        "troopCount": 100,
+        "morale": 70,
+        "deserted": 0,
+        "routed": 0
+      }
+    ],
+    "seats": [
+      {
+        "id": "commander",
+        "factionId": "north",
+        "weeklyActionLimit": 3,
+        "role": "ruler",
+        "characterId": "actor.commander",
+        "politics": 85
+      },
+      {
+        "id": "observer",
+        "factionId": "south",
+        "weeklyActionLimit": 3,
+        "role": "ruler",
+        "characterId": "actor.observer",
+        "politics": 85
+      },
+      {
+        "id": "scribe",
+        "characterId": "actor.scribe",
+        "role": "minister",
+        "factionId": "north",
+        "cityId": "A",
+        "politics": 82,
+        "weeklyActionLimit": 3
+      },
+      {
+        "id": "free",
+        "factionId": "neutral",
+        "cityId": "N",
+        "characterId": "p.free",
+        "weeklyActionLimit": 3
+      }
+    ],
+    "borders": [
+      {
+        "id": "CE",
+        "fromCityId": "C",
+        "toCityId": "E"
+      }
+    ]
+  },
+  "facts": [],
+  "intents": [
+    {
+      "kind": "act",
+      "domain": "life",
+      "seatId": "free",
+      "weekIndex": 0,
+      "intentId": "petition.0",
+      "sequence": 0,
+      "action": "recruit",
+      "args": {
+        "cityId": "N",
+        "batches": 1
+      }
+    },
+    {
+      "kind": "act",
+      "domain": "life",
+      "seatId": "free",
+      "weekIndex": 0,
+      "intentId": "petition.1",
+      "sequence": 1,
+      "action": "fort",
+      "args": {
+        "cityId": "N"
+      }
+    },
+    {
+      "kind": "act",
+      "domain": "life",
+      "seatId": "free",
+      "weekIndex": 1,
+      "intentId": "petition.2",
+      "sequence": 2,
+      "action": "occupy",
+      "args": {
+        "cityId": "X"
+      }
+    },
+    {
+      "kind": "act",
+      "domain": "life",
+      "seatId": "free",
+      "weekIndex": 4,
+      "intentId": "petition.3",
+      "sequence": 3,
+      "action": "found",
+      "args": {
+        "cityId": "X"
+      }
+    },
+    {
+      "kind": "act",
+      "domain": "life",
+      "seatId": "free",
+      "weekIndex": 4,
+      "intentId": "petition.3",
+      "sequence": 3,
+      "action": "found",
+      "args": {
+        "cityId": "X"
+      }
+    }
+  ],
+  "rosters": [
+    {
+      "unitId": "garrison",
+      "troopType": "spear",
+      "dead": 0,
+      "cohorts": [
+        {
+          "id": "garrison-main",
+          "status": "active",
+          "troopCount": 100,
+          "training": 50,
+          "battleCount": 0
+        }
+      ]
+    },
+    {
+      "unitId": "raiders",
+      "troopType": "cavalry",
+      "dead": 0,
+      "cohorts": [
+        {
+          "id": "raiders-main",
+          "status": "active",
+          "troopCount": 100,
+          "training": 50,
+          "battleCount": 0
+        }
+      ]
+    }
+  ],
+  "domains": [
+    "economy",
+    "intel",
+    "life",
+    "politics",
+    "registry",
+    "tactics",
+    "treaties",
+    "war"
+  ]
+}
