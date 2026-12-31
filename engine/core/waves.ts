@@ -3,16 +3,53 @@ import type {CompiledRuleset,Digest} from '../../protocol/plugin.ts';
 import type {Action} from '../../protocol/domain.ts';
 import {canonical,compare} from './canonical.ts';
 import {emit,invariant,plugin,fieldMembers,type AcceptedAttack,type Candidate,type Snapshot,type Assault} from './transaction.ts';
-import {runModules} from './modules.ts';
+import {runModules,type Window} from './modules.ts';
+import {permitted} from './front.ts';
+import {domainFrame} from './slices.ts';
+import {domainInputs} from './queries.ts';
+import {fieldOrder,fieldOrders,type AttackSlot} from '../ai/field-orders.ts';
 import {borderOf} from '../domain/border.ts';
 import {atPeace} from '../rules/court.ts';
 import {siegeRound} from '../rules/conquest.ts';
-import {sideWave,wavePlan,withdraw} from '../rules/tactics.ts';
+import {sideWave,tactics,wavePlan,withdraw} from '../rules/tactics.ts';
 import {openRound,creditRound,finishEncounter,startEncounter} from '../rules/battle.ts';
 import {components,panel} from '../rules/formation.ts';
 import {creditBatches,formationDamage,zeroCarry} from '../rules/roster.ts';
 import {pursueExit} from '../rules/pursuit.ts';
 import {previewHunger} from '../rules/hunger.ts';
+
+// Match the room's slot owner before testing controller: an idle human is
+// not an invitation for a second, equally authorized AI to take over.
+function aiWave(c:Candidate,w:Omit<Window,'phase'>,wave:1|2,active:AcceptedAttack[]):Action[]{
+  const s=c.state,rule=c.tacticalAI;
+  if(!rule)return [];
+  const world=domainFrame(s,'tactics'),states=domainInputs('tactics',s.domains,w.states,[]);
+  const state=s.domains.tactics as ReturnType<typeof tactics.init>;
+  const slots=new Map<string,AttackSlot[]>();
+  for(const lock of active)for(const unitId of [lock.attackerUnitId,lock.targetUnitId]){
+    if(sideWave(lock,unitId)!==wave)continue;
+    const unit=s.units.find(u=>u.id===unitId)!;
+    const eligible=s.seats.filter(seat=>permitted(s,seat,unit,'attack'));
+    const issuer=JSON.parse(lock.battleId)[0];
+    const actor=eligible.find(seat=>seat.id===issuer)??eligible[0];
+    if(actor?.controller!=='ai'||!unit.troopCount||!unit.morale)continue;
+    // A forged order from another seat must neither consume nor suppress this slot.
+    if(w.orders.some(i=>manualTactic(i)&&i.args.unitId===unitId&&eligible.some(a=>a.id===i.seatId)))continue;
+    const targetUnitId=unitId===lock.attackerUnitId?lock.targetUnitId:lock.attackerUnitId;
+    const seatId=actor.id,weekIndex=w.weekIndex,list=slots.get(seatId)??[];
+    // Probe only the existing domain validator, never the wallet or the resolver.
+    const check=(args:AttackSlot)=>tactics.apply(structuredClone(state),{phase:'W4',weekIndex,world,actor,states,
+      lockedIds:w.lockedIds,orders:[],events:[],besiegedIds:[],hungryIds:[]},fieldOrder(seatId,weekIndex,wave,list.length,args)).reject;
+    let slot:AttackSlot={unitId,targetUnitId,operation:'attack'};
+    let reason=check(slot);
+    if(reason==='OUT_OF_RANGE'){slot={...slot,advance:1};reason=check(slot);}
+    if(!reason){list.push(slot);slots.set(seatId,list);}
+  }
+  return [...slots.keys()].sort(compare).flatMap(id=>{
+    const points=s.remaining.find(r=>r.seatId===id)?.points??0;
+    return fieldOrders(rule,points,slots.get(id)!).map((args,n)=>fieldOrder(id,w.weekIndex,wave,n,args));
+  });
+}
 
 // CLOCK-001: one call to the shared arbiter per live wave, never one per battle.
 // Templates and mode bind at W0. Manual receipts are issued only in their live W4 wave.
@@ -41,6 +78,11 @@ function bindWave(c:Candidate,digest:Digest,wave:1|2,active:AcceptedAttack[]){
   if(!active.length||!s.domains.tactics)return;
   const window={weekIndex,digest,orders,events:c.events,states:{attacks:active,sideWave:wave,catalog:c.gameplay?.tactics,rosters:s.rosters,rests:c.rests},
     lockedIds:active.flatMap(fieldMembers),besiegedIds:[],hungryIds:[]};
+  const selected=aiWave(c,window,wave,active);
+  if(selected.length){
+    orders.push(...selected);
+    c.orders=[...c.orders,...selected];
+  }
   const signals=runModules(s,{...window,phase:'W4'},c.expected,'all',id=>id==='tactics');
   for(const e of signals)emit(c,'W4',e.ledger,e.kind,e.data,e.source);
 }

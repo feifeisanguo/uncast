@@ -95,10 +95,10 @@ export function validateManifest(value:unknown):asserts value is PluginManifest 
     if(metadata.author!==undefined)text(metadata.author);
     if(metadata.tags!==undefined){ list(metadata.tags); for(const tag of metadata.tags)text(tag); }
   }
-  record(modules,['content','rules','rolls','counters','boundary']);
+  record(modules,['register','scenario','content','rules','rolls','counters','boundary','ai']);
   const entries=new Set<string>();
   for(const [key,mod] of Object.entries(modules)) {
-    const path=entry(mod,key==='rules').toLowerCase();
+    const path=entry(mod,key==='rules'||key==='ai').toLowerCase();
     check(!entries.has(path),'DUPLICATE_ENTRY');
     entries.add(path);
   }
@@ -111,6 +111,27 @@ export function validateManifest(value:unknown):asserts value is PluginManifest 
     if(dependencies.conflicts!==undefined)ids(dependencies.conflicts);
   }
   if(provides!==undefined)versions(provides);
+  if(modules.ai!==undefined || (provides && Object.hasOwn(provides,'ai.tactics'))) {
+    record(provides,['ai.tactics']);
+    record(state,['tier','ownedFields']);
+    check(modules.ai!==undefined && entries.size===1 && provides['ai.tactics']==='1.0.0' &&
+      state.tier==='L0','INVALID_AI_MODULE');
+    record(dependencies);
+    record(dependencies.contracts);
+    check(dependencies.contracts['gameplay.tactics']==='1.0.0','INVALID_AI_DEPENDENCY');
+  }
+  if(modules.scenario!==undefined || (provides && Object.hasOwn(provides,'content.scenario'))) {
+    record(provides,['content.scenario']);
+    record(state,['tier','ownedFields']);
+    check(modules.scenario!==undefined && entries.size===1 && provides['content.scenario']==='1.0.0' &&
+      state.tier==='L0','INVALID_SCENARIO_MODULE');
+  }
+  if(modules.register!==undefined || (provides && Object.hasOwn(provides,'content.register'))) {
+    record(provides,['content.register']);
+    record(state,['tier','ownedFields']);
+    check(modules.register!==undefined && entries.size===1 && provides['content.register']==='1.0.0' &&
+      state.tier==='L0','INVALID_REGISTER_MODULE');
+  }
   if(modules.boundary!==undefined || value.id==='era-anchor') {
     record(state,['tier']);
     // Reserved identity, exact host declaration. No other modules, grants or tags.

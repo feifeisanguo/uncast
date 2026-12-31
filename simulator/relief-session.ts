@@ -5,6 +5,7 @@ import type {ReliefOrder,ReliefRecovery,ReliefRestart,ReliefView,WeekReport} fro
 import {digest} from './cli.ts';
 
 const player='commander';
+const teachingRole='ruler' as const;
 const kernel={advanceBy,projectEvents};
 export type ReliefEngine=typeof kernel;
 
@@ -22,7 +23,7 @@ function openWorld(source:Script,rules:CompiledRuleset):Session {
   script.intents=[];
   const commander=script.genesis.seats.find(seat=>seat.id===player);
   if(!commander)throw Error('MISSING_COMMANDER');
-  commander.role='ruler';
+  commander.role=teachingRole;
   return createWorld(script,rules,digest);
 }
 
@@ -72,10 +73,15 @@ function snapshot(world:Session,reports:WeekReport[],closed=false):ReliefView {
   const visible=cities.filter(c=>['A','B','C','D'].includes(c.id)).map(({id,grain})=>({id,grain}));
   const source=visible.find(c=>c.id==='A');
   if(weekIndex!==reports.length||!unit||!source||!visible.some(c=>c.id==='C'))throw Error('INCOMPLETE_VIEW');
+  // The fourth W6 has no next order window, even before C6 succeeds.
+  const frozen=weekIndex===4&&!closed;
+  const maxAmount=closed||frozen?0:source.grain;
   return {
-    windowId:crypto.randomUUID(),week:Math.min(4,weekIndex+1),closed,frozen:false,cities:visible,
+    identity:{role:teachingRole},
+    duty:{kind:'supply',from:'A',to:'C',actions:closed||frozen?[]:maxAmount>0?['sendGrain','maintain']:['maintain']},
+    windowId:crypto.randomUUID(),week:Math.min(4,weekIndex+1),closed,frozen,cities:visible,
     garrison:{troopCount:unit.troopCount,morale:unit.morale,deserted:unit.deserted},
-    maxAmount:weekIndex===4?0:source.grain,reports,
+    maxAmount,reports,
   };
 }
 
@@ -117,9 +123,13 @@ export class ReliefSession {
       return this.view();
     }
     if(this.frozen)throw new ReliefFailure('ORDER_FROZEN');
-    const {week,closed,maxAmount,reports}=this.published;
+    const {week,closed,duty,maxAmount,reports}=this.published;
     if(closed||windowId!==this.published.windowId)throw new ReliefFailure('WINDOW_CLOSED');
-    if(amount!==null&&(!count(amount)||amount<1||amount>maxAmount))throw new ReliefFailure('INVALID_AMOUNT');
+    if(amount===null){
+      if(!duty.actions.includes('maintain'))throw new ReliefFailure('WINDOW_CLOSED');
+    }else if(!duty.actions.includes('sendGrain')||!count(amount)||amount<1||amount>maxAmount){
+      throw new ReliefFailure('INVALID_AMOUNT');
+    }
 
     const orders:Intent[]=amount===null?[]:[{
       intentId:`order-${week}`,kind:'sendGrain',fromCityId:'A',toCityId:'C',amount,
@@ -150,7 +160,7 @@ export class ReliefSession {
       this.frozen=null;
       return this.view();
     }catch{
-      this.published={...this.published,frozen:true,maxAmount:0};
+      this.published={...this.published,frozen:true,maxAmount:0,duty:{...this.published.duty,actions:[]}};
       throw new ReliefFailure('INTERNAL_ERROR');
     }
   }

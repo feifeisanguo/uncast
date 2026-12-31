@@ -44,6 +44,7 @@ interface RestHold {mode:'rest'|'train';unitId:string;cityId:string;amount:numbe
 export interface Candidate {
   state:Snapshot;events:JournalEvent[];expected:Balance;coefficients:CompiledRuleset['coefficients'];
   gameplay:CompiledRuleset['gameplay'];
+  tacticalAI?:CompiledRuleset['tacticalAI'];
   lanes:{cityId:string;efficiency:number;siege:boolean;ration?:Ration}[];
   hunger:HungerReceipt[];
   attacks:AcceptedAttack[];

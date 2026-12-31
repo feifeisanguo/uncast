@@ -4,42 +4,20 @@ import { watchWeb, webAssets } from './web-assets.ts';
 import { parseArgs } from 'node:util';
 import { parseScript } from '../protocol/validate.ts';
 import type { ReliefOrder, ReliefRestart } from '../web/contract.ts';
+import { createReplayCatalog } from './atlas.ts';
+import { campaignError, campaignPath, createCommons, headers, postJson, sameOrigin, sessionToken, type CommonsOptions } from './commons.ts';
+import { createMandateDesk } from './mandate-desk.ts';
 import { digest } from './cli.ts';
 import { loadRuleset, parsePluginJson } from './loader.ts';
 import { ReliefFailure, ReliefSession, type ReliefEngine } from './relief-session.ts';
 
 const host = '127.0.0.1', root = join(import.meta.dir, '..'), web = join(root, 'web');
-const maxBody = 4096, ttl = 3600_000;
+const ttl = 3600_000;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-const headers = {
-  'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer',
-  'cross-origin-resource-policy': 'same-origin',
-  'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
-};
 const failure = (error: string, status: number) => Response.json({ error }, { status, headers });
 const denied = () => failure('denied', 403);
 const invalid = (status = 400) => failure('invalid', status);
 const unavailable = () => failure('INTERNAL_ERROR', 500);
-
-function sessionToken(request: Request, cookie: string): string | undefined {
-  const parts = request.headers.get('cookie')?.split(';').map(p => p.trim()).filter(p => p.startsWith(cookie + '='));
-  if (!parts?.length) return;
-  // An ambiguous binding is neither a first visit nor authority to start over.
-  return parts.length === 1 ? parts[0]!.slice(cookie.length + 1) : '';
-}
-
-async function postJson(request: Request): Promise<Record<string, unknown> | null> {
-  const h = request.headers, size = h.get('content-length');
-  if (!size || !/^\d{1,5}$/.test(size) || Number(size) > maxBody || h.has('transfer-encoding') || h.has('content-encoding') ||
-    !/^application\/json(?:;\s*charset=utf-8)?$/i.test(h.get('content-type') ?? '')) return null;
-  try {
-    const data = await request.arrayBuffer();
-    if (data.byteLength !== Number(size)) return null;
-    const raw = parsePluginJson(new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(data));
-    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-    return raw as Record<string, unknown>;
-  } catch { return null; }
-}
 
 function command(body: Record<string, unknown>): ReliefOrder | ReliefRestart | null {
   const { id, windowId, amount } = body;
@@ -52,16 +30,25 @@ function command(body: Record<string, unknown>): ReliefOrder | ReliefRestart | n
 }
 
 interface StoredSession { relief: ReliefSession; last: number }
-interface Options { maxSessions?: number; engine?: ReliefEngine }
+interface Options { maxSessions?: number; engine?: ReliefEngine; commons?: CommonsOptions }
 
 // Each listener owns its own bounded set of one-month worlds. Imports never listen.
-export async function createReliefApp({ maxSessions = 128, engine }: Options = {}) {
+export async function createReliefApp({ maxSessions = 128, engine, commons }: Options = {}) {
+  const campaign = createCommons(commons);
   if (!Number.isSafeInteger(maxSessions) || maxSessions < 1 || maxSessions > 1024) throw Error('INVALID_SESSION_LIMIT');
   const [rules, source] = await Promise.all([
     loadRuleset(root, 'standard', digest),
     readFile(join(root, 'scenarios', 'relief.json'), 'utf8').then(raw => parseScript(parsePluginJson(raw))),
     webAssets(),
   ]);
+  const replays = createReplayCatalog(root);
+  const mandate = createMandateDesk(rules, maxSessions, ttl);
+  function bindMandate(cookie: string) {
+    const { key, view } = mandate.bind();
+    return Response.json(view, { headers: {
+      ...headers, 'set-cookie': `${cookie}=${key}; Path=/api/mandate; HttpOnly; SameSite=Strict`,
+    } });
+  }
   const sessions = new Map<string, StoredSession>();
   function lookup(token: string) {
     const stored = sessions.get(token);
@@ -84,19 +71,44 @@ export async function createReliefApp({ maxSessions = 128, engine }: Options = {
 
   return async (request: Request, port: number, remote: string | null): Promise<Response> => {
     const authority = `${host}:${port}`, base = port === 80 ? `http://${host}` : `http://${authority}`;
-    const h = request.headers, origin = h.get('origin'), site = h.get('sec-fetch-site');
-    if (remote !== host || h.get('host') !== (port === 80 ? host : authority) || h.has('forwarded') || h.has('x-forwarded-for') ||
-      h.has('x-forwarded-host') || h.has('x-forwarded-proto') || (origin !== null && origin !== base) ||
-      (site !== null && site !== 'same-origin' && site !== 'none') || !request.url.startsWith(base + '/')) return denied();
-    const path = request.url.slice(base.length), method = request.method;
+    const origin = request.headers.get('origin'), path = request.url.slice(base.length), method = request.method;
+    if (remote !== host || !sameOrigin(request, base)) {
+      return new URL(request.url).pathname === campaignPath ? campaignError(403) : denied();
+    }
+    if (path === campaignPath) return campaign(request, base, port);
     if (!path.startsWith('/api/')) {
       const file = (await webAssets()).get(path);
       if (!file) return invalid(404);
       return method === 'GET' ? new Response(file, { headers }) : invalid(405);
     }
-    if (!['/api/view', '/api/order', '/api/restart', '/api/receipt', '/api/new'].includes(path)) return invalid(404);
-    const cookie = `relief_session_${port}`, token = sessionToken(request, cookie);
     try {
+      const replay = replays.get(path);
+      if (replay) return method === 'GET' ? Response.json(await replay(), { headers }) : invalid(405);
+      if (path.startsWith('/api/mandate/')) {
+        const cookie = `mandate_session_${port}`, key = sessionToken(request, cookie);
+        if (path === '/api/mandate/view') {
+          if (method !== 'GET') return invalid(405);
+          if (key === undefined) return bindMandate(cookie);
+          const view = mandate.current(key);
+          return view ? Response.json(view, { headers }) : failure('SESSION_EXPIRED', 410);
+        }
+        if (!['/api/mandate/answer', '/api/mandate/restart', '/api/mandate/new'].includes(path)) return invalid(404);
+        if (method !== 'POST') return invalid(405);
+        if (origin !== base || !key || !uuid.test(key)) return denied();
+        const body = await postJson(request);
+        if (!body) return invalid();
+        if (path === '/api/mandate/new') {
+          if (Object.keys(body).length) return invalid();
+          return mandate.current(key) ? denied() : bindMandate(cookie);
+        }
+        const result = mandate.apply(key, path === '/api/mandate/answer' ? 'answer' : 'restart', body);
+        if (result === 'expired') return failure('SESSION_EXPIRED', 410);
+        if (result === 'invalid') return invalid();
+        if (result === 'closed') return failure('WINDOW_CLOSED', 409);
+        return Response.json(result, { headers });
+      }
+      if (!['/api/view', '/api/order', '/api/restart', '/api/receipt', '/api/new'].includes(path)) return invalid(404);
+      const cookie = `relief_session_${port}`, token = sessionToken(request, cookie);
       if (path === '/api/view') {
         if (method !== 'GET') return invalid(405);
         if (token === undefined) return bind(cookie);

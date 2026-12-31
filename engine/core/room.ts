@@ -5,6 +5,7 @@ import {parseIntent,parseScript} from '../../protocol/validate.ts';
 import {canonical,compare,deepFreeze} from './canonical.ts';
 import {advanceBy,createWorld,enqueue,enqueueC5,project,restore,save,type Session} from './kernel.ts';
 import {permitted} from './front.ts';
+import {briefing} from './briefing.ts';
 import {battleWindow} from './waves.ts';
 import {sideWave as waveOf} from '../rules/tactics.ts';
 import {resolveTactics} from '../ai/strategy.ts';
@@ -143,6 +144,13 @@ export class Room {
   }
   get seatIds(){return this.#session.state.seats.filter(s=>s.controller!=='ai').map(s=>s.id);}
   get paused(){return this.#log.paused;}
+  // Trusted host only. No mutation or full Session handle escapes the collector.
+  briefing(seatId:string){return briefing(this.#session,this.#seat(seatId).id);}
+  current(seatId:string){
+    this.#seat(seatId);
+    const {window,status,seq}=this.#view(seatId,this.#session.commits.length);
+    return {window,status,seq};
+  }
   get deadline(){
     const active=this.#log.window.participants.filter(p=>!p.locked);
     return this.paused||this.#closed||!active.length?null:Math.min(...active.map(p=>p.deadline));

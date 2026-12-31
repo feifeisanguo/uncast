@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed, inject, nextTick, ref, useTemplateRef } from 'vue';
-import { canSend, description, deskFeedback, stock, week, type Submission } from './composables/useRelief.ts';
+import { canMaintain, canSend, description, deskFeedback, stock, week, type Submission } from './composables/useRelief.ts';
 import type { ReliefOrder, ReliefView } from './contract.ts';
 
 const props = defineProps<{
   view: ReliefView;
   busy: boolean;
   unavailable: boolean;
+  canReview: boolean;
   pending: Submission | undefined;
   draft: ReliefOrder | undefined;
 }>();
@@ -23,7 +24,11 @@ const heading = useTemplateRef<HTMLElement>('heading');
 const editButton = useTemplateRef<HTMLButtonElement>('editButton');
 const summary = useTemplateRef<HTMLElement>('summary');
 const input = useTemplateRef<HTMLInputElement>('input');
-const available = computed(() => canSend(props.view) && !props.unavailable && !props.pending && !props.busy);
+const maintainButton = useTemplateRef<HTMLButtonElement>('maintainButton');
+const reviewButton = useTemplateRef<HTMLButtonElement>('reviewButton');
+const writable = computed(() => !props.unavailable && !props.pending && !props.busy);
+const available = computed(() => writable.value && canSend(props.view));
+const maintain = computed(() => writable.value && canMaintain(props.view));
 const quantity = ref('');
 const invalid = ref('');
 let composing = false;
@@ -39,6 +44,16 @@ async function edit(): Promise<void> {
   input.value?.select();
 }
 
+function enter(): void {
+  if (props.busy || props.unavailable || props.view.frozen) return;
+  if (editing.value) input.value?.focus();
+  else if (props.draft || props.pending) reviewButton.value?.focus();
+  else if (available.value) void edit();
+  else maintainButton.value?.focus();
+}
+
+defineExpose({ enter });
+
 function cancel(): void {
   editing.value = false;
   void nextTick(() => (editButton.value ?? heading.value)?.focus());
@@ -50,6 +65,7 @@ function remove(): void {
 }
 
 function stage(amount: number | null): void {
+  if (amount === null ? !maintain.value : !available.value) return;
   emit('stage', amount);
   void nextTick(() => summary.value?.focus());
 }
@@ -108,7 +124,7 @@ function openSheet(event: MouseEvent, panel: 'review' | 'month'): void {
       <div v-if="!busy" class="actions">
         <button data-action="refresh" @click="emit('refresh')">核对局势</button>
         <button v-if="view.closed" data-action="month" aria-haspopup="dialog" @click="openSheet($event, 'month')">查看月报</button>
-        <button v-if="pending && !pending.blocked && !unavailable && !view.frozen" data-action="review"
+        <button v-if="pending && canReview" ref="reviewButton" data-action="review"
           aria-haspopup="dialog" @click="openSheet($event, 'review')">核对原请求</button>
       </div>
     </template>
@@ -135,15 +151,16 @@ function openSheet(event: MouseEvent, panel: 'review' | 'month'): void {
       </div>
     </template>
     <div v-else-if="draft" class="actions">
-      <button class="primary" data-action="review" aria-haspopup="dialog" @click="openSheet($event, 'review')">核对周令</button>
-      <button v-if="draft.amount !== null" ref="editButton" data-action="edit" @click="edit">修改</button>
+      <button v-if="canReview" ref="reviewButton" class="primary" data-action="review" aria-haspopup="dialog" @click="openSheet($event, 'review')">核对周令</button>
+      <button v-if="draft.amount !== null && available" ref="editButton" data-action="edit" @click="edit">修改</button>
       <button data-action="remove" @click="remove">移除</button>
     </div>
     <template v-else>
-      <p>{{ available ? '从 A 城调粮至 C 城，或本周不发新令。' : '本周没有可用的调粮额度或来源。' }}</p>
-      <div class="actions">
+      <p v-if="available">从 A 城调粮至 C 城<template v-if="maintain">，或本周不发新令</template>。</p>
+      <p v-else>{{ maintain ? '本周不能调粮，可维持现状。' : '本席暂无可用周令。' }}</p>
+      <div v-if="available || maintain" class="actions">
         <button v-if="available" ref="editButton" class="primary" data-action="edit" @click="edit">筹粮</button>
-        <button data-action="maintain" @click="stage(null)">维持现状</button>
+        <button v-if="maintain" ref="maintainButton" data-action="maintain" @click="stage(null)">维持现状</button>
       </div>
     </template>
   </section>

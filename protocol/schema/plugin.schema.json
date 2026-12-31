@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "PluginManifest (protocol v1, declarative L0, L1 rolls and L2 counters, pinned L3 boundary)",
-  "$comment": "The root describes manifest.json. Other document roots: #/$defs/preset, #/$defs/rules, #/$defs/rolls, #/$defs/counters, #/$defs/boundary and #/$defs/content. Duplicate JSON keys, cross-file capability equality, dependency resolution and ownership require the host.",
+  "$comment": "The root describes manifest.json. Other document roots: #/$defs/preset, #/$defs/rules, #/$defs/rolls, #/$defs/counters, #/$defs/boundary, #/$defs/ai and #/$defs/content. Duplicate JSON keys, cross-file capability equality, dependency resolution and ownership require the host.",
   "type": "object",
   "additionalProperties": false,
   "required": ["id", "version", "protocolVersion", "description", "modules"],
@@ -20,6 +20,18 @@
     "modules": {
       "type": "object", "additionalProperties": false, "minProperties": 1,
       "properties": {
+        "scenario": {
+          "type": "object", "additionalProperties": false, "required": ["entry"],
+          "properties": {"entry": {"$ref": "#/$defs/entry"}}
+        },
+        "register": {
+          "type": "object", "additionalProperties": false, "required": ["entry"],
+          "properties": {"entry": {"$ref": "#/$defs/entry"}}
+        },
+        "ai": {
+          "type": "object", "additionalProperties": false, "required": ["entry", "runtime"],
+          "properties": {"entry": {"$ref": "#/$defs/entry"}, "runtime": {"const": "declarative"}}
+        },
         "boundary": {"const": {"entry":"clock.json"}},
         "rolls": {
           "type": "object", "additionalProperties": false, "required": ["entry"],
@@ -57,12 +69,48 @@
     "capabilities": {
       "type": "object", "additionalProperties": false, "required": ["read", "propose"],
       "properties": {
-        "read": {"type": "array", "uniqueItems": true, "items": {"enum": ["city", "unit", "events", "calendar", "preparation", "troopType", "policyKind", "pathFacts", "regimeKind", "siegePlan"]}},
-        "propose": {"type": "array", "uniqueItems": true, "items": {"enum": ["produce", "feed", "battle", "attrition", "care", "alienation", "count", "observeWeather", "initiativeScore", "tacticalProfile", "policyModifiers", "pathWeights", "regimeOptions", "siegeOptions"]}}
+        "read": {"type": "array", "uniqueItems": true, "items": {"enum": ["city", "unit", "events", "calendar", "tacticalSlots", "preparation", "troopType", "policyKind", "pathFacts", "regimeKind", "siegePlan"]}},
+        "propose": {"type": "array", "uniqueItems": true, "items": {"enum": ["produce", "feed", "battle", "attrition", "care", "alienation", "count", "observeWeather", "tactics.order", "initiativeScore", "tacticalProfile", "policyModifiers", "pathWeights", "regimeOptions", "siegeOptions"]}}
       }
     }
   },
   "allOf": [
+    {
+      "if": {"anyOf": [
+        {"properties": {"modules": {"required": ["ai"]}}},
+        {"required": ["provides"], "properties": {"provides": {"required": ["ai.tactics"]}}}
+      ]},
+      "then": {
+        "required": ["state", "provides", "dependencies", "capabilities"],
+        "properties": {
+          "modules": {"required": ["ai"], "maxProperties": 1},
+          "provides": {"const": {"ai.tactics": "1.0.0"}},
+          "dependencies": {"required": ["contracts"], "properties": {
+            "contracts": {"required": ["gameplay.tactics"], "properties": {"gameplay.tactics": {"const": "1.0.0"}}}
+          }},
+          "state": {"properties": {"tier": {"const": "L0"}}},
+          "capabilities": {"const": {"read": ["tacticalSlots"], "propose": ["tactics.order"]}}
+        }
+      },
+      "else": {"properties": {"capabilities": {"properties": {
+        "read": {"items": {"not": {"const": "tacticalSlots"}}}, "propose": {"items": {"not": {"const": "tactics.order"}}}
+      }}}}
+    },
+    {
+      "if": {"anyOf": [
+        {"properties": {"modules": {"required": ["scenario"]}}},
+        {"required": ["provides"], "properties": {"provides": {"required": ["content.scenario"]}}}
+      ]},
+      "then": {
+        "required": ["state", "provides"],
+        "properties": {
+          "modules": {"required": ["scenario"], "maxProperties": 1},
+          "provides": {"const": {"content.scenario": "1.0.0"}},
+          "state": {"properties": {"tier": {"const": "L0"}}},
+          "capabilities": {"const": {"read": [], "propose": []}}
+        }
+      }
+    },
     {
       "if": {"required": ["provides"], "properties": {"provides": {"not": {"propertyNames": {"not": {"pattern": "^gameplay\\."}}}}}},
       "then": {
@@ -149,6 +197,21 @@
       "else": {"properties":{"state":{"properties":{"tier":{"not":{"const":"L3"}}}}}}
     },
     {
+      "if": {"anyOf": [
+        {"properties": {"modules": {"required": ["register"]}}},
+        {"required": ["provides"], "properties": {"provides": {"required": ["content.register"]}}}
+      ]},
+      "then": {
+        "required": ["provides", "state"],
+        "properties": {
+          "modules": {"required": ["register"], "maxProperties": 1},
+          "provides": {"const": {"content.register": "1.0.0"}},
+          "state": {"properties": {"tier": {"const": "L0"}}},
+          "capabilities": {"const": {"read": [], "propose": []}}
+        }
+      }
+    },
+    {
       "if": {"properties": {"modules": {"required": ["counters"]}}},
       "then": {
         "required": ["state", "capabilities"],
@@ -195,11 +258,15 @@
         }}}
       },
       "else": {"properties": {"capabilities": {"properties": {
-        "read": {"items": {"enum": ["events", "calendar"]}}, "propose": {"items": {"enum": ["count", "observeWeather"]}}
+        "read": {"items": {"enum": ["events", "calendar", "tacticalSlots"]}}, "propose": {"items": {"enum": ["count", "observeWeather", "tactics.order"]}}
       }}}}
     }
   ],
   "$defs": {
+    "ai": {
+      "type": "object", "additionalProperties": false, "required": ["policy"],
+      "properties": {"policy": {"enum": ["attack", "maintain"]}}
+    },
     "boundary": {"const":{"boundary":"CLOCK-001","implementation":"kernel.d4.11","unload":"never"}},
     "id": {
       "type": "string", "maxLength": 64, "pattern": "^[A-Za-z][A-Za-z0-9_-]*(?:\\.[A-Za-z0-9_-]+)*$",
@@ -275,6 +342,84 @@
         {"hook": "W5.care", "op": "care"},
         {"hook": "C3.governance", "op": "governance"}
       ]}
+    },
+    "scenarioLabel": {"type":"string","minLength":1,"maxLength":64,"not":{"pattern":"^\\s|\\s$|[\\u0000-\\u001f\\u007f\\u2028\\u2029\\uD800-\\uDFFF]"}},
+    "scenarioScore": {"type":"integer","minimum":0,"maximum":100},
+    "scenarioTrial": {
+      "type": "object", "additionalProperties": false,
+      "required": ["x","y","agriculture","commerce","grain","gold","cityMorale","citySecurity","cityDefense","troopType","troops","morale","training","battleCount","recon","terrainPrep","commandPrep"],
+      "properties": {
+        "x": {"type":"integer","minimum":40,"maximum":1160},
+        "y": {"type":"integer","minimum":35,"maximum":765},
+        "agriculture": {"$ref":"#/$defs/scenarioScore"},
+        "commerce": {"$ref":"#/$defs/scenarioScore"},
+        "grain": {"type":"integer","minimum":0,"maximum":1000000},
+        "gold": {"type":"integer","minimum":0,"maximum":1000000},
+        "cityMorale": {"$ref":"#/$defs/scenarioScore"},
+        "citySecurity": {"$ref":"#/$defs/scenarioScore"},
+        "cityDefense": {"type":"integer","minimum":1,"maximum":100},
+        "troopType": {"enum":["spear","halberd","cavalry","crossbow"]},
+        "troops": {"type":"integer","minimum":1,"maximum":1000000},
+        "morale": {"type":"integer","minimum":1,"maximum":100},
+        "training": {"$ref":"#/$defs/scenarioScore"},
+        "battleCount": {"type":"integer","minimum":0,"maximum":1000},
+        "recon": {"$ref":"#/$defs/scenarioScore"},
+        "terrainPrep": {"$ref":"#/$defs/scenarioScore"},
+        "commandPrep": {"$ref":"#/$defs/scenarioScore"}
+      }
+    },
+    "scenarioCity": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id","name","region","populationPersons","ownerId","general","generalId","appearYear","trial"],
+      "properties": {
+        "id": {"$ref":"#/$defs/id","maxLength":28,"pattern":"^[A-Za-z][A-Za-z0-9_-]*$"},
+        "name": {"$ref":"#/$defs/scenarioLabel"},
+        "region": {"$ref":"#/$defs/scenarioLabel"},
+        "populationPersons": {"type":"integer","minimum":1,"maximum":100000000},
+        "ownerId": {"anyOf":[{"$ref":"#/$defs/id"},{"type":"null"}]},
+        "general": {"$ref":"#/$defs/scenarioLabel"},
+        "generalId": {"type":"integer","minimum":1,"maximum":1000000000},
+        "appearYear": {"type":"integer","minimum":1,"maximum":9999},
+        "trial": {"$ref":"#/$defs/scenarioTrial"}
+      }
+    },
+    "scenarioFaction": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id","name","leader","capital","color","brief","politics","playable"],
+      "properties": {
+        "id": {"$ref":"#/$defs/id","not":{"pattern":"^(?:army|road|front)\\."}},
+        "name": {"$ref":"#/$defs/scenarioLabel"},
+        "leader": {"$ref":"#/$defs/scenarioLabel"},
+        "capital": {"$ref":"#/$defs/id"},
+        "color": {"type":"string","pattern":"^#[0-9a-fA-F]{6}$"},
+        "brief": {"type":"string","minLength":1,"maxLength":256,"not":{"pattern":"^\\s|\\s$|[\\u0000-\\u001f\\u007f\\u2028\\u2029\\uD800-\\uDFFF]"}},
+        "politics": {"$ref":"#/$defs/scenarioScore"},
+        "playable": {"type":"boolean"}
+      },
+      "if": {"properties":{"id":{"const":"neutral"}}},
+      "then": {"properties":{"playable":{"const":false}}},
+      "else": {"properties":{"playable":{"const":true}}}
+    },
+    "scenario": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id","title","year","month","factions","cities","roads"],
+      "properties": {
+        "id": {"$ref":"#/$defs/id"},
+        "title": {"$ref":"#/$defs/scenarioLabel"},
+        "year": {"type":"integer","minimum":1,"maximum":9999},
+        "month": {"type":"integer","minimum":1,"maximum":12},
+        "factions": {"type":"array","minItems":2,"maxItems":64,"uniqueItems":true,"items":{"$ref":"#/$defs/scenarioFaction"}},
+        "cities": {"type":"array","minItems":2,"maxItems":512,"uniqueItems":true,"items":{"$ref":"#/$defs/scenarioCity"}},
+        "roads": {"type":"array","minItems":1,"maxItems":4096,"uniqueItems":true,"items":{"type":"array","minItems":2,"maxItems":2,"uniqueItems":true,"items":{"$ref":"#/$defs/id"}}},
+        "roadKinds": {
+          "$comment": "Display only. Host checks exact one-to-one coverage of undirected roads.",
+          "type":"array","minItems":1,"maxItems":4096,"uniqueItems":true,
+          "items":{"type":"array","minItems":3,"maxItems":3,"prefixItems":[
+            {"$ref":"#/$defs/id"},{"$ref":"#/$defs/id"},{"enum":["land","water","pass","ford"]}
+          ]}
+        }
+      },
+      "$comment": "Host checks city, commander and seat uniqueness, playable ownership, capital leaders, appearance dates, undirected edges and connectivity."
     },
     "weight": {"type": "integer", "minimum": 0, "maximum": 10},
     "initiative": {

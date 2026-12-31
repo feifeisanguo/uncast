@@ -693,7 +693,8 @@ export function advance(s:Session,digest:Digest,evaluation:'forward'|'reverse'='
     state.roads=prev.roads.map(x=>({...x}));
     state.samples=prev.samples.map(x=>({...x,values:[...x.values]}));
   }
-  const draft:Candidate={state,coefficients:s.rules.coefficients,gameplay:s.rules.gameplay,siegeAtStart:prior?.siegeAtStart??[],orders:prior?.orders??[],locks:prior?.locks??[],inquiries:phase==='W0'?[]:prior?.inquiries??[],taken:phase==='W4'?[]:prior?.taken??[],events:[...(prior?.events??[])],lanes:phase==='W2'?prior!.lanes.map(x=>({...x})):prior?.lanes??[],
+  const draft:Candidate={state,coefficients:s.rules.coefficients,gameplay:s.rules.gameplay,
+    ...(s.rules.tacticalAI?{tacticalAI:s.rules.tacticalAI}:{}),siegeAtStart:prior?.siegeAtStart??[],orders:prior?.orders??[],locks:prior?.locks??[],inquiries:phase==='W0'?[]:prior?.inquiries??[],taken:phase==='W4'?[]:prior?.taken??[],events:[...(prior?.events??[])],lanes:phase==='W2'?prior!.lanes.map(x=>({...x})):prior?.lanes??[],
     hunger:prior?.hunger??[],
     attacks:phase==='W0'?[]:prior?.attacks??[],rests:phase==='W0'?[]:prior?.rests??[],expected:{...(prior?.expected??prev.balances)}};
   runPhase(draft,phase,s.script,s.rules,digest,evaluation);

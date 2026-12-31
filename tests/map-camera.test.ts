@@ -1,7 +1,28 @@
 import {expect, test} from 'bun:test';
 import {
-  cameraKey, clampCamera, dragCamera, home, includeArea, markerArea, moveCamera, scaleOf, sheetPoint,
+  cameraKey, cellArea, clampCamera, dragCamera, home, includeArea, markerArea, moveCamera, scaleOf, sheetPoint,
 } from '../web/map/camera.ts';
+import {layoutCities} from '../web/map/layout.ts';
+
+test('UI-MAP-006/013: dense map keeps selection and distant keyboard focus visible at fractional sizes', () => {
+  const size = {width: 289.5, height: 340.25};
+  const cities = Array.from({length: 50}, (_, i) => ({id: String(i), grain: 0}));
+  const {markers} = layoutCities(cities, size);
+  const first = cellArea(markers[0]!.box!);
+  for (const city of markers) {
+    const keep = cellArea(city.box!);
+    const zoom = clampCamera({level: 3, x: -999, y: 999}, {...size, keep});
+    expect(zoom.level).toBe(3);
+    for (const area of [keep, includeArea(keep, first)]) {
+      const camera = clampCamera(zoom, {...size, keep: area});
+      const scale = scaleOf(camera);
+      expect(area.x * scale + camera.x).toBeGreaterThanOrEqual(-1e-6);
+      expect(area.y * scale + camera.y).toBeGreaterThanOrEqual(-1e-6);
+      expect((area.x + area.width) * scale + camera.x).toBeLessThanOrEqual(size.width + 1e-6);
+      expect((area.y + area.height) * scale + camera.y).toBeLessThanOrEqual(size.height + 1e-6);
+    }
+  }
+});
 
 const view = {width: 800, height: 400};
 

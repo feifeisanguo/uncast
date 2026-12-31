@@ -4,6 +4,8 @@ import {check,counterField,list,record,validateManifest,validatePreset} from './
 import {counterWindows} from './counters.ts';
 import {parseRolls} from './rolls.ts';
 import {gameplaySlots,parseGameplay} from './gameplay.ts';
+import {parseRegister} from './register.ts';
+import {parseScenario} from './scenario.ts';
 
 const hostVersion='1.11.0';
 const boundary:CoreBoundary={boundary:'CLOCK-001',implementation:'kernel.d4.11',unload:'never'};
@@ -75,6 +77,15 @@ function parsePack(pack:PluginPack) {
       propose.add(slot.propose);
     }
   }
+  let tacticalAI:CompiledRuleset['tacticalAI'];
+  if(modules.ai) {
+    const raw=files[modules.ai.entry];
+    record(raw,['policy']);
+    check(raw.policy==='attack'||raw.policy==='maintain','INVALID_AI_POLICY');
+    tacticalAI={policy:raw.policy};
+    read.add('tacticalSlots');
+    propose.add('tactics.order');
+  }
   const rolls=modules.rolls?parseRolls(files[modules.rolls.entry],manifest):[];
   if(rolls.length) {
     read.add('calendar');
@@ -91,6 +102,8 @@ function parsePack(pack:PluginPack) {
     check(requested.length===expected.size && requested.every(k=>expected.has(k)),`CAPABILITY_MISMATCH: ${manifest.id}.${key}`);
   }
 
+  const scenario=modules.scenario?parseScenario(files[modules.scenario.entry]):undefined;
+  const register=modules.register?parseRegister(files[modules.register.entry]):undefined;
   const coefficients=new Map<Coefficient,number>();
   const content=modules.content?files[modules.content.entry]:undefined;
   const gameplay=parseGameplay(manifest,hooks,content);
@@ -104,7 +117,7 @@ function parsePack(pack:PluginPack) {
     }
     check(coefficients.size>0,'EMPTY_CONTENT');
   }
-  return {manifest,files,hooks,coefficients,counters,rolls,gameplay};
+  return {manifest,files,hooks,coefficients,counters,rolls,gameplay,scenario,register,tacticalAI};
 }
 type ParsedPack=ReturnType<typeof parsePack>;
 
@@ -156,7 +169,7 @@ function resolveOrder(selected:Map<string,ParsedPack>,bindings:Preset['bindings'
   return order;
 }
 
-function normalizedPack({manifest,files,counters,rolls,gameplay,hooks}:ParsedPack):PluginPack {
+function normalizedPack({manifest,files,counters,rolls,gameplay,hooks,scenario,register}:ParsedPack):PluginPack {
   // These lists are sets; do not reorder the caller's arrays or ordered file data.
   const normalized:PluginManifest={...manifest};
   const {dependencies,capabilities,metadata,state}=manifest;
@@ -165,6 +178,8 @@ function normalizedPack({manifest,files,counters,rolls,gameplay,hooks}:ParsedPac
     const rules=[...hooks].sort(compare).map(hook=>({hook,op:slots[hook].op}));
     files={...files,[manifest.modules.content!.entry]:gameplay,[manifest.modules.rules!.entry]:rules};
   }
+  if(scenario)files={...files,[manifest.modules.scenario!.entry]:scenario};
+  if(register)files={...files,[manifest.modules.register!.entry]:register};
   if(counters)files={...files,[manifest.modules.counters!.entry]:counters};
   if(rolls.length)files={...files,[manifest.modules.rolls!.entry]:rolls};
   if(dependencies?.conflicts)normalized.dependencies={...dependencies,conflicts:[...dependencies.conflicts].sort()};
@@ -195,8 +210,26 @@ export function compileRuleset(packs:readonly PluginPack[],preset:Preset,digest:
   const counters:Record<string,CounterDecl[]>={};
   const boundaries:Record<string,CoreBoundary>={}, sources:PluginPack[]=[];
   let gameplay:GameplayRules|undefined;
+  let tacticalAI:CompiledRuleset['tacticalAI'];
+  let scenario:CompiledRuleset['scenario'];
+  let register:CompiledRuleset['register'];
   const plugins=orderedPlugins.map(id=>{
     const pack=selected.get(id)!;
+    if(pack.tacticalAI){
+      check(!tacticalAI,'DUPLICATE_AI_TACTICS');
+      check(bindings['ai.tactics']===id,'MISSING_BINDING: ai.tactics');
+      tacticalAI=pack.tacticalAI;
+    }
+    if(pack.scenario){
+      check(!scenario,'DUPLICATE_SCENARIO');
+      check(bindings['content.scenario']===id,'MISSING_BINDING: content.scenario');
+      scenario=pack.scenario;
+    }
+    if(pack.register){
+      check(!register,'DUPLICATE_REGISTER');
+      check(bindings['content.register']===id,'MISSING_BINDING: content.register');
+      register=pack.register;
+    }
     if(pack.counters)counters[id]=pack.counters;
     for(const hook of pack.hooks) {
       check(!Object.hasOwn(hooks,hook),`HOOK_CONFLICT: ${hook}`);
@@ -223,7 +256,8 @@ export function compileRuleset(packs:readonly PluginPack[],preset:Preset,digest:
     const provider=hooks[hook as Hook];
     if(provider)check(bindings[`gameplay.${key}`]===provider,`MISSING_BINDING: gameplay.${key}`);
   }
-  const effective={protocolVersion:1 as const,bindings,hooks,coefficients,counters,...(gameplay?{gameplay}:{})};
-  const lock={...effective,hostVersion,plugins,rolls,...(Object.keys(boundaries).length?{boundaries}:{})};
-  return deepFreeze<CompiledRuleset>({...effective,packs:sources,boundaries,manifestHash:digest(canonical(lock)),orderedPlugins,rolls,lock});
+  const effective={protocolVersion:1 as const,bindings,hooks,coefficients,counters,...(gameplay?{gameplay}:{}),
+    ...(tacticalAI?{tacticalAI}:{})};
+  const lock={...effective,hostVersion,plugins,rolls,...(tacticalAI?{tacticalAIAdapter:'1.0.0'}:{}),...(register?{registerAdapter:'1.0.0'}:{}),...(scenario?{scenarioAdapter:'1.0.0'}:{}),...(Object.keys(boundaries).length?{boundaries}:{})};
+  return deepFreeze<CompiledRuleset>({...effective,...(scenario?{scenario}:{}),...(register?{register}:{}),packs:sources,boundaries,manifestHash:digest(canonical(lock)),orderedPlugins,rolls,lock});
 }

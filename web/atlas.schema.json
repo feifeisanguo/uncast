@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:uncast:local-web:replay:1",
+  "title": "固定样本只读史卷 · v1（不含存档或命令）",
+  "type": "object", "additionalProperties": false,
+  "required": ["id", "preset", "frames"],
+  "properties": {
+    "id": {"enum":["ford","reserve","atlas"]},
+    "preset": {"enum":["standard","heavy"]},
+    "frames": {
+      "type":"array", "minItems":6, "maxItems":6,
+      "prefixItems":[
+        {"properties":{"phase":{"const":"genesis"},"week":{"const":0}}},
+        {"properties":{"phase":{"const":"week"},"week":{"const":1}}},
+        {"properties":{"phase":{"const":"week"},"week":{"const":2}}},
+        {"properties":{"phase":{"const":"week"},"week":{"const":3}}},
+        {"properties":{"phase":{"const":"week"},"week":{"const":4}}},
+        {"properties":{"phase":{"const":"month"},"week":{"const":4}}}
+      ],
+      "allOf":[{"items":{"$ref":"#/$defs/frame"}}]
+    }
+  },
+  "$defs": {
+    "number":{"type":"integer","minimum":0,"maximum":9007199254740991},
+    "rating":{"type":"integer","minimum":0,"maximum":100},
+    "frame":{
+      "type":"object", "additionalProperties":false, "required":["phase","week","cities"],
+      "properties":{
+        "phase":{"enum":["genesis","week","month"]},"week":{"type":"integer","minimum":0,"maximum":4},
+        "cities":{"type":"array","maxItems":50,"items":{"$ref":"#/$defs/city"}}
+      }
+    },
+    "city":{
+      "type":"object", "additionalProperties":false,
+      "required":["id","grain","gold","cityMorale","citySecurity","shortage","units"],
+      "properties":{
+        "id":{"type":"string","minLength":1,"maxLength":24,"pattern":"\\S"},
+        "grain":{"$ref":"#/$defs/number"},"gold":{"$ref":"#/$defs/number"},
+        "cityMorale":{"$ref":"#/$defs/rating"},"citySecurity":{"$ref":"#/$defs/rating"},
+        "shortage":{"type":"boolean"}, "units":{"type":"array","items":{"$ref":"#/$defs/unit"}}
+      }
+    },
+    "unit":{
+      "type":"object", "additionalProperties":false, "required":["troopCount","morale","deserted"],
+      "properties":{
+        "troopCount":{"$ref":"#/$defs/number"},"morale":{"$ref":"#/$defs/rating"},"deserted":{"$ref":"#/$defs/number"}
+      }
+    }
+  }
+}

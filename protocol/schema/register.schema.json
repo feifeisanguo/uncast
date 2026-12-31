@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "content.register 1.0.0 — public reference portraits, not current appointments",
+  "$comment": "Host enforces distinct IDs, name = surname + givenName, birthYear <= deathYear and total = sum of four stats. appearYear is independent.",
+  "type": "array", "minItems": 1, "maxItems": 10000,
+  "items": {
+    "type": "object", "additionalProperties": false,
+    "required": ["id", "surname", "givenName", "name", "gender", "birthYear", "deathYear", "faction", "category", "stats", "compatibility", "aptitude", "appearYear", "teachableSkill", "tactic", "idealTitle", "retainerTrait"],
+    "properties": {
+      "id": {"type": "integer", "minimum": 1, "maximum": 9007199254740991},
+      "surname": {"$ref": "#/$defs/text"}, "givenName": {"$ref": "#/$defs/text"}, "name": {"$ref": "#/$defs/text"},
+      "gender": {"enum": ["男", "女"]},
+      "birthYear": {"$ref": "#/$defs/year"}, "deathYear": {"$ref": "#/$defs/year"}, "appearYear": {"$ref": "#/$defs/year"},
+      "faction": {"$ref": "#/$defs/text"}, "category": {"$ref": "#/$defs/text"},
+      "stats": {
+        "type": "object", "additionalProperties": false,
+        "required": ["leadership", "might", "intelligence", "politics", "total"],
+        "properties": {
+          "leadership": {"$ref": "#/$defs/stat"}, "might": {"$ref": "#/$defs/stat"},
+          "intelligence": {"$ref": "#/$defs/stat"}, "politics": {"$ref": "#/$defs/stat"},
+          "total": {"type": "integer", "minimum": 4, "maximum": 400}
+        }
+      },
+      "compatibility": {"type": ["integer", "null"], "minimum": 0, "maximum": 149},
+      "aptitude": {
+        "type": "object", "additionalProperties": false, "required": ["spear", "cavalry", "bow"],
+        "properties": {
+          "spear": {"$ref": "#/$defs/grade"}, "cavalry": {"$ref": "#/$defs/grade"}, "bow": {"$ref": "#/$defs/grade"}
+        }
+      },
+      "teachableSkill": {"$ref": "#/$defs/text"}, "tactic": {"$ref": "#/$defs/text"},
+      "idealTitle": {"$ref": "#/$defs/nullableText"}, "retainerTrait": {"$ref": "#/$defs/nullableText"}
+    }
+  },
+  "$defs": {
+    "text": {"type": "string", "minLength": 1, "maxLength": 64, "not": {"pattern": "^\\s|\\s$|[\\u0000-\\u001f\\u007f\\u2028\\u2029\\uD800-\\uDFFF]"}},
+    "nullableText": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/text"}]},
+    "stat": {"type": "integer", "minimum": 1, "maximum": 100},
+    "grade": {"enum": ["S", "A", "B", "C"]},
+    "year": {"type": "integer", "minimum": 1, "maximum": 9999}
+  }
+}

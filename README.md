@@ -1,8 +1,25 @@
 # 未落 Uncast · Draft 4 统一模拟内核
 
-这是 **Bun 1.5.0 + TypeScript 7.1.2（原生 tsc，strict，`target: ES2026`）的确定性内核与本机 Web 教学原型**，不是游戏发行版。`package.json` 与唯一 `bun.lock` 精确锁定编译器版本；`bun run typecheck` 单独执行真实类型检查，不将其视为 Bun 运行时附带的语法处理。目标是先让领域规则进入同一个确定性阶段调度器，再以同一输入、锁、事件和快照约束未来 Rust 实现。
+这是 **Bun 1.5.0 + TypeScript 7.1.2（原生 tsc，strict，`target: ES2026`）的确定性内核与可单机、局域网联机的 Web 策略游戏试玩版**，不是游戏发行版。`package.json` 与唯一 `bun.lock` 精确锁定编译器版本；`bun run typecheck` 单独执行真实类型检查，不将其视为 Bun 运行时附带的语法处理。目标是先让领域规则进入同一个确定性阶段调度器，再以同一输入、锁、事件和快照约束未来 Rust 实现。
 
 协作者从 [AGENTS.md](AGENTS.md) → [架构决策](docs/architecture.md) → [插件规范](plugins/AGENTS.md) → [规则总表](docs/rules/00-overview.md) 开始。规则仍为 v2.1 Draft 3 的 117 条规格；Draft 4 是实现轮次，不表示 117 条全部完成。
+
+## 黄巾之乱 · 184 年 2 月
+
+安装锁定依赖后 `bun run dev`，在主菜单选「黄巾之乱 · 六十城」。九势力首领任选其一，未选席由 AI 控制。推荐首次选黄巾：月令可空过；周令在巨鹿点张角 → 中山 → 攻城 → 确认并结束本周。可在巨鹿驻军的「战术方针」同时拟定「持续进攻」。临阵手令优先，没有手令时沿用有效方针，无方针则维持；仍须确认当前窗口。清场后继续过周，破门与市街战自动推进，看军控图，再等月结核对法理。每月四周，季末选命途。连续两月法理占 36 城或以上提前胜出，否则第 36 月按城数结局，可并列。
+
+- 右侧卷轴可收起；窄屏改为下方卷轴。操作点一次选中、再点取消，同队命令或同城方针可直接替换。单条命令在底部确认，多条和空过另有核对。左下角可切势力、行政、军控、补给，筛选不同道路，按城名/地区定位。滚轮、双指或加减号缩放。城域色块按邻近城市绘制，非实测边界；[水陆、山道和渡口分类](docs/validation/road-atlas.md)只影响展示，不改变可达性或消耗。
+- 同机双人请开两个独立浏览器配置；异机同网由房主运行 `bun run lan --host <本机内网IPv4> --port 5180`，所有人访问同一地址。创建房间 → 私下分享房间码 → 加入房间，选不同席位 → 房主开始。单人不限时，多人按窗计时。参见[联机说明](docs/validation/commons.md)。只适合可信局域网，不要做公网转发。
+- 单机和联机均为服务端内存局；同浏览器刷新可恢复，切换房间会替换原席位绑定。服务退出或房间过期会丢失进度，未提供跨进程续局。地图公开城名、路网与法理，军情和物资按席位裁剪。
+- [剧本来源与试验参数](docs/validation/chronicle.md) · [人物志](docs/validation/register.md) · [战术 AI](docs/validation/field-orders.md)。主剧本是势力主玩法，非 857 人自由扮演；无归属城以地方守军表示，原表缺失的兵粮和道路等单列试玩数值。没有把史料图鉴当作实时情报。
+
+## 主菜单与剧本
+
+`bun run dev` 打开主菜单，选择「进入教学局」亲自下令，选择「巨鹿来令」以刘辟身份答复张角军令，或选「渡口断粮」「九粮守城」「列城推演」观看只读史卷。只读模式可切换标准供给与加重粮耗，从开局逐周查看到月末，不消耗教学周令。详见[剧本与投影验收](docs/validation/atlas-web.md)。
+
+## 试玩「巨鹿来令」
+
+主菜单选择「巨鹿来令」。第一周末收到张角军令，可选奉令、请命或抗命；核对后送交，第二周看正式结果。奉令只授本队守军查看权限，不授城政；请命进入待评定，抗命留下记录，本局不结算月末追责。它是独立的内存人物短局，不是完整 184 年剧本，详见[人物短局接入与验收](docs/validation/mandate-web.md)。
 
 ## 试玩「孤城待援」
 
@@ -10,7 +27,7 @@
 
 `bun run dev` 用 Vite 内存构建，仍由 Bun 同源服务提供页面和 API。改动 `web/` 源文件后刷新页面即可重新构建；不是 HMR，未提交草稿不会跨刷新保存。`bun run build` 输出 `dist/web/`，单独打开静态文件无法下令。
 
-这是独立单席、单月、内存会话。教学局显式以势力主身份创世，清除脚本预置运粮令，不改原版 `relief`。不支持保存到磁盘、跨设备恢复、多人联网或逐单签收。参见[界面基线](docs/design/README.md)和[接入说明与验收](docs/validation/relief-web.md)。
+这是独立单席、单月、内存会话。教学局显式以势力主身份创世，清除脚本预置运粮令，不改原版 `relief`；「巨鹿来令」使用另一个服务器内存会话，不共享补给或答复进度。不支持保存到磁盘、跨设备恢复、多人联网或逐单签收。参见[界面基线](docs/design/README.md)和[接入说明与验收](docs/validation/relief-web.md)。
 
 ## 从项目根目录运行
 
@@ -92,7 +109,7 @@ bun run simulate --resume checkpoint.json --steps 20 --trace
 - 领域写集、读授权与插件边界见[架构](docs/architecture.md)。`standard` 默认组合[先机权重](plugins/initiative/gameplay.json)与[战术目录](plugins/tactics/gameplay.json)，`fieldcraft` 改用[双槽包](plugins/fieldcraft/gameplay.json)。同一个 `initiative` 剧本执行 `bun run simulate --scenario initiative --steps 19` 和追加 `--preset fieldcraft` 对照，首轮分别为 900/910、900/900。缺少启用玩法的绑定会拒绝创世。
 - `bun test tests/slices.test.ts tests/queries.test.ts tests/gameplay.test.ts` 检查局部复制、跨域查询与换包。
 
-- [争先与交替差分](docs/validation/d47-initiative.md) · [117 条规则与 44 个黄金用例证据](docs/validation/d46-coverage.md) · [早期八域范围](docs/validation/d4-5.md)。只做 Bun + TypeScript，Rust 保留为远期目标。Web 仅有上面的独立教学切片，非完整游戏客户端。
+- [争先与交替差分](docs/validation/d47-initiative.md) · [117 条规则与 44 个黄金用例证据](docs/validation/d46-coverage.md) · [早期八域范围](docs/validation/d4-5.md)。只做 Bun + TypeScript，Rust 保留为远期目标。主剧本与教学切片共用同一内核，各自开局和绑定席位。
 - 通过脚本 domains 显式开启 economy、intel、life、politics、registry、tactics、treaties、war。旧剧本可以重新创世；d4.11 拒绝 d4.10 及更早的单版本快照，不改写旧档。各域进入同一周月提交和恢复流程，不另建独立模拟世界。
 - 运行 `bun run simulate --scenario initiative --months 8` 检查首轮争先与后续交替。新试验由 `genesis.initiative` 显式开启；未配置时保留固定攻先历史对照。
 - [本机多人房间与截止窗口](docs/validation/d45-room.md) 需宿主提供独立席位绑定，仅回环，不对外部署。[离线批量实验](docs/validation/d4-lab.md) 仍用于基础负载对照，不代表每个席位均独立战略决策。

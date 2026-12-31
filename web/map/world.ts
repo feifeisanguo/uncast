@@ -5,7 +5,7 @@ import 'pixi.js/graphics';
 
 import type { Box, Viewport } from './camera.ts';
 
-export interface MarkerBox extends Box { id: string }
+export interface MarkerBox extends Box { id: string; inset: boolean }
 
 export interface WorldLayer {
   draw(view: Viewport, markers: readonly MarkerBox[], selected: string): boolean;
@@ -88,9 +88,11 @@ export async function createWorldLayer(canvas: HTMLCanvasElement, signal: AbortS
       const { id, y: top } = box;
       const x = box.x + box.width / 2;
       const active = id === selected;
-      const base = new Ellipse(x, top + box.height * .63, box.width * (active ? .57 : .53), box.height * (active ? .22 : .17));
+      const base = box.inset
+        ? new Ellipse(x, top + box.height * .6, box.width * .4, box.height * .19)
+        : new Ellipse(x, top + box.height * .63, box.width * (active ? .57 : .53), box.height * (active ? .22 : .17));
       hits.set(id, base);
-      drawSeal(ink, base, top, active);
+      drawSeal(ink, base, box.inset ? top + box.height * .25 : top, active);
     }
     renderer.render(stage);
     return true;

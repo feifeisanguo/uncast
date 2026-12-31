@@ -1,0 +1,11 @@
+{
+  "id": "field-orders",
+  "version": "1.0.0",
+  "protocolVersion": 1,
+  "description": "AI 在本方战斗窗口按可用周令选择普通攻击，必要且合法时前进一格；缺令仍维持。",
+  "modules": {"ai": {"entry": "ai.json", "runtime": "declarative"}},
+  "dependencies": {"contracts": {"gameplay.tactics": "1.0.0"}},
+  "provides": {"ai.tactics": "1.0.0"},
+  "state": {"tier": "L0"},
+  "capabilities": {"read": ["tacticalSlots"], "propose": ["tactics.order"]}
+}

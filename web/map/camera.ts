@@ -57,6 +57,12 @@ export function markerArea(button: Box, plaque: Box): Box {
   return { x, y, width: right - x, height: button.y + button.height + 6 - y };
 }
 
+// Adaptive markers already contain their seal and label; leave room only
+// for their outline, with a small rounding allowance on fractional DPRs.
+export function cellArea(box: Box): Box {
+  return { x: box.x - 5, y: box.y - 5, width: box.width + 10, height: box.height + 10 };
+}
+
 export function includeArea(first: Box | undefined, next: Box): Box {
   if (!first) return next;
   const x = Math.min(first.x, next.x);

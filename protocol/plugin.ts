@@ -1,4 +1,5 @@
 // Protocol v1. Metadata never grants authority. No runtime imports in this contract.
+import type {TroopType} from './model.ts';
 export type Digest = (canonicalText: string) => string;
 export type Tier = 'L0' | 'L1' | 'L2' | 'L3';
 export type Hook = 'M4.production' | 'W2.ration' | 'W0.tactics' | 'W4.initiative' | 'W4.battle' | 'W5.attrition' | 'W5.care' | 'C3.governance'
@@ -10,7 +11,7 @@ export interface PluginManifest {
   /** Non-blank single-line text, at most 1000 Unicode code points; describes what the plugin adds, never grants trust. */
   description: string;
   metadata?: {name?:string; author?:string; tags?:string[]};
-  modules: {boundary?:{entry:'clock.json'}; content?:{entry:string}; rules?:{entry:string;runtime:'declarative'}; rolls?:{entry:string}; counters?:{entry:string}; ai?:{entry:string;runtime:'declarative'}; ui?:{entry:string}};
+  modules: {register?:{entry:string}; scenario?:{entry:string}; boundary?:{entry:'clock.json'}; content?:{entry:string}; rules?:{entry:string;runtime:'declarative'}; rolls?:{entry:string}; counters?:{entry:string}; ai?:{entry:string;runtime:'declarative'}; ui?:{entry:string}};
   dependencies?: {requires?:Record<string,string>; optional?:Record<string,string>; conflicts?:string[]; contracts?:Record<string,string>};
   provides?:Record<string,string>;
   /** Local keys only. The host supplies the plugin ID namespace, never the declaration. */
@@ -53,7 +54,42 @@ export interface GameplayRules {
     }[];
   };
 }
+/** Public atlas symbols only, not movement costs or battlefield terrain. */
+export type RoadKind='land'|'water'|'pass'|'ford';
+/** content.scenario v1: one garrison per city; roads are undirected. */
+export interface ScenarioData {
+  readonly id:string;readonly title:string;readonly year:number;readonly month:number;
+  readonly factions:readonly {
+    readonly id:string;readonly name:string;readonly leader:string;readonly capital:string;
+    readonly color:string;readonly brief:string;readonly politics:number;readonly playable:boolean;
+  }[];
+  readonly cities:readonly {
+    readonly id:string;readonly name:string;readonly region:string;readonly populationPersons:number;readonly ownerId:string|null;
+    readonly general:string;readonly generalId:number;readonly appearYear:number;
+    readonly trial:{
+      readonly x:number;readonly y:number;readonly agriculture:number;readonly commerce:number;readonly grain:number;readonly gold:number;
+      readonly cityMorale:number;readonly citySecurity:number;readonly cityDefense:number;
+      readonly troopType:TroopType;readonly troops:number;readonly morale:number;
+      readonly training:number;readonly battleCount:number;readonly recon:number;readonly terrainPrep:number;readonly commandPrep:number;
+    };
+  }[];
+  readonly roads:readonly (readonly [string,string])[];
+  readonly roadKinds?:readonly (readonly [string,string,RoadKind])[];
+}
+/** content.register v1: reference data only, not a roster or a seat projection. */
+type Grade='S'|'A'|'B'|'C';
+export interface Person {
+  id:number; surname:string; givenName:string; name:string; gender:'男'|'女';
+  birthYear:number; deathYear:number; appearYear:number; faction:string; category:string;
+  stats:{leadership:number; might:number; intelligence:number; politics:number; total:number};
+  compatibility:number|null; aptitude:{spear:Grade; cavalry:Grade; bow:Grade};
+  teachableSkill:string; tactic:string; idealTitle:string|null; retainerTrait:string|null;
+}
+export interface TacticalAI {readonly policy:'attack'|'maintain'}
 export interface CompiledRuleset {
+  readonly tacticalAI?:TacticalAI;
+  readonly register?:readonly Person[];
+  readonly scenario?:ScenarioData;
   readonly gameplay?:GameplayRules;
   readonly boundaries:Readonly<Record<string,Readonly<CoreBoundary>>>;
   /** Selected normalized data only. Recompile and compare the lock before replay. */

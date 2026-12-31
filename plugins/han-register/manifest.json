@@ -1,0 +1,9 @@
+{
+  "id": "han-register",
+  "version": "1.0.0",
+  "protocolVersion": 1,
+  "description": "人物志 · 用户提供的原版武将全表，共 857 人。仅供查阅原始资料与登场年份，非实时情报，不代表全体在任。",
+  "modules": {"register": {"entry": "register.json"}},
+  "provides": {"content.register": "1.0.0"},
+  "state": {"tier": "L0"}
+}

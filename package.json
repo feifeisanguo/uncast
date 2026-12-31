@@ -6,6 +6,7 @@
   "packageManager": "bun@1.5.0",
   "scripts": {
     "dev": "bun simulator/relief-web.ts",
+    "lan": "bun simulator/lan.ts",
     "build": "bun run typecheck && bun --bun vite build",
     "typecheck": "bun node_modules/typescript/bin/tsc --noEmit && bun run typecheck:web",
     "typecheck:web": "bun scripts/check-vue.ts --noEmit -p web/tsconfig.json",

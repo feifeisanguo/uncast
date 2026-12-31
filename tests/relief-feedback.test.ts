@@ -3,6 +3,8 @@ import type {ReliefView} from '../web/contract.ts';
 import {Rejection, rejectionMessage, useRelief} from '../web/composables/useRelief.ts';
 
 const initial: ReliefView = {
+  identity: {role: 'ruler'},
+  duty: {kind: 'supply', from: 'A', to: 'C', actions: ['sendGrain', 'maintain']},
   windowId: crypto.randomUUID(), week: 1, closed: false, frozen: false, maxAmount: 20,
   cities: [{id: 'A', grain: 20}, {id: 'C', grain: 0}],
   garrison: {troopCount: 100, morale: 70, deserted: 0}, reports: [],
@@ -90,6 +92,40 @@ test('UI-CMD-008: reload stores only pending input, never posts automatically or
   await checked.refresh();
   expect(checked.unavailable.value).toBeFalse();
   expect(storage.data.size).toBe(0);
+  expect(posts).toBe(1);
+});
+
+test('UI-CMD-008: a withdrawn action never unlocks a pending POST on refresh or reload', async () => {
+  const storage = tab();
+  let current = initial;
+  let posts = 0;
+  const load = () => useRelief(async body => {
+    if (!body) return current;
+    posts++;
+    throw Error('lost');
+  }, async () => ({view: current, receipt: null, restarted: false}), undefined, storage);
+  const ui = load();
+  await ui.refresh();
+  ui.editing.value = true;
+  ui.stage(12);
+  const original = ui.draft.value!;
+  await ui.submit();
+  expect(ui.review.value?.body).toEqual(original);
+  current = {...initial, duty: {...initial.duty, actions: ['maintain']}};
+  const restored = load();
+  await restored.refresh();
+  expect(restored.pending.value).toBeUndefined();
+  expect(restored.unavailable.value).toBeTrue();
+  expect([...storage.data.values()].map(s => JSON.parse(s))).toEqual([{week: 1, body: original, blocked: true}]);
+  await ui.submit();
+  expect(ui.pending.value?.blocked).toBeTrue();
+  current = initial;
+  for (const desk of [ui, restored, load()]) {
+    await desk.refresh();
+    desk.stage(null);
+    expect(desk.review.value).toBeUndefined();
+    await desk.submit();
+  }
   expect(posts).toBe(1);
 });
 
@@ -207,7 +243,7 @@ test('UI-INT-006: conflicts and frozen inputs remain read-only after recheck', a
         posts++;
         throw new Rejection(code, code === 'INTERNAL_ERROR' ? 500 : 409);
       }
-      return posts && code === 'INTERNAL_ERROR' ? {...initial, frozen: true, maxAmount: 0} : initial;
+      return posts && code === 'INTERNAL_ERROR' ? {...initial, frozen: true, maxAmount: 0, duty: {...initial.duty, actions: []}} : initial;
     });
     await ui.refresh();
     ui.stage(null);

@@ -22,9 +22,18 @@
 - `simulator/`：Bun CLI 负责一次发现清单、解析参数、注入 SHA256、读写显式指定的存档与输出。开发全量 trace 与席位增量分离。不擅自写文件；默认 stdout JSON，故障走 stderr 和非零退出。
 - `tests/`：规则级向量、跨插件、重放、权限、原子性及负测；`tools/trial/` 只用于已知输入的独立对照。不能把旧代理模型直接接入统一世界。
 
+## 主剧本宿主 · 统一多人和单机入口
+
+- [预设](../presets/yellow.json) 分开绑定 `content.scenario`、`content.register`、`ai.tactics`。没有可执行脚本。地图和起始城军 → [创世适配](../simulator/chronicle.ts) → Script。图鉴只读，不为角色授职。战术 AI 只读当前可付费的本席行动槽，提案仍走既有 W4 仲裁。未选择这些槽的旧预设不附加默认内容，不改变原锁。
+- [局域网入口](../simulator/lan.ts) 与本机入口共用 [大厅](../simulator/commons.ts)；大厅不决定游戏行为。每局一个 [对局宿主](../simulator/dynasty.ts) 适配 `Room`，按席位和窗口缓存月令，M2 全体封存后由宿主统一 M3 揭示。W0、W4、C5 均由原收单器处理；只有 W6/C6 产生正式战果。真人空令与 AI 正常行动分开。HTTP 只收[有限选择](../web/campaign.ts)，见[请求 Schema](../web/campaign.schema.json)，严禁客户端指定事实、代填角色或世界状态。
+- [席位简报](../engine/core/briefing.ts) 复用 `project`、`projectEvents`、`observe`，敌方仅给边境接触及兵力档；[令笺](../simulator/dynasty/orders.ts) 负责可选命令与 Intent 映射；[战报](../simulator/dynasty/report.ts) 只做投影格式转换。组件、聊天和传输层均无结算权。DIP-003 允许条约地图在已声明内地道路上预设接战地形；并未赋予初始友军互攻权。DIP-004 持有人本地的条约证据副本按来源、持有人和编号去重，不改变全局案件的业务键。
+- 房间存档形状 `room.2` 未变。创世参数及新增适配器版本均在选定配置的锁内，不能用其他预设恢复。新的 Web 大厅不持久化会话、密钥或 M2 暂存内容；现有内核恢复测试不是网页断电恢复保证。
+
 ## 单机 Web 教学适配（内核仍为 d4.11）
 
 [孤城待援](validation/relief-web.md) 是独立本机入口。`web/` 以 Vue 3 单文件组件和 Composition API 管理展示、草稿与请求状态；PixiJS 8 动态分包绘制地图，Vue 保留可访问的选城按钮与 SVG 回退。Bun 通过 [Vite 配置](../vite.config.ts) 和 [构建适配](../simulator/web-assets.ts) 在内存构建，按输出清单同源交付；不把引擎、全图或开发追踪打包到客户端。[宿主](../simulator/relief-web.ts) 持有会话，受限输入走现有内核，展示输入只从正式授权投影与本席已确认选择生成。教学用展示类型与现有 Room、存档隔离；不放宽 `/room`、不变更席位权限算法、提交、规则锁或插件宿主。
+
+[主菜单与只读史卷](validation/atlas-web.md)独立于教学局绑定；固定展示组合只读取各发布边界的授权视图，不把样本当作玩家可续玩的存档，不允许浏览器指定席位或文件路径。
 
 ## 生命周期与提交
 

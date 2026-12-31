@@ -1,6 +1,10 @@
 import {afterAll,beforeAll,expect,test} from 'bun:test';
 import {advanceBy,projectEvents} from '../engine/core/kernel.ts';
 import {createReliefApp,startReliefServer} from '../simulator/relief-web.ts';
+import {ReliefSession} from '../simulator/relief-session.ts';
+import {loadRuleset} from '../simulator/loader.ts';
+import {digest} from '../simulator/cli.ts';
+import type {Script} from '../protocol/model.ts';
 import type {ReliefOrder,ReliefView} from '../web/contract.ts';
 
 let server:Awaited<ReturnType<typeof startReliefServer>>,base:string;
@@ -19,7 +23,10 @@ async function read(response:Response):Promise<ReliefView>{
   expect(response.status).toBe(200);
   expect(response.headers.get('cache-control')).toBe('no-store');
   const view=await response.json() as ReliefView;
-  expect(Object.keys(view).sort()).toEqual(['cities','closed','frozen','garrison','maxAmount','reports','week','windowId']);
+  expect(Object.keys(view).sort()).toEqual(['cities','closed','duty','frozen','garrison','identity','maxAmount','reports','week','windowId']);
+  expect(view.identity).toEqual({role:'ruler'});
+  expect(view.duty).toEqual({kind:'supply',from:'A',to:'C',
+    actions:view.closed||view.frozen?[]:grain(view,'A')>0?['sendGrain','maintain']:['maintain']});
   expect(view.windowId).toMatch(uuid);
   expect(typeof view.frozen).toBe('boolean');
   expect(view.cities.map(c=>c.id)).toEqual(['A','B','C','D']);
@@ -57,6 +64,20 @@ async function reject(response:Response,status:number,error:string){
   expect(response.headers.has('set-cookie')).toBeFalse();
   expect(await response.json()).toEqual({error});
 }
+
+test('VIEW-001: empty authorized source only offers maintenance until the next publication',async()=>{
+  const script:Script=await Bun.file('scenarios/relief.json').json();
+  script.genesis.cities.find(city=>city.id==='A')!.grain=0;
+  const session=new ReliefSession(await loadRuleset('.','standard',digest),script);
+  const view=session.view(),request=decision(view,1);
+  expect(view.maxAmount).toBe(0);
+  expect(view.duty).toEqual({kind:'supply',from:'A',to:'C',actions:['maintain']});
+  expect(()=>session.order(request)).toThrow('INVALID_AMOUNT');
+  expect(session.receipt(request)).toEqual({view,receipt:null,restarted:false});
+  const maintain=decision(view),next=session.order(maintain);
+  expect(next.duty.actions).toEqual(['sendGrain','maintain']);
+  expect(session.receipt(maintain)).toEqual({view:next,receipt:next.reports[0]!,restarted:false});
+});
 
 test('UI-LOOP-005: real weekly dispatch, third-week arrival, two paid rations and C6',async()=>{
   const {client,view}=await enter();
@@ -118,6 +139,7 @@ test('INTENT-001: invalid JSON, extra powers, conflicts and stale orders do not 
   const {client,view}=await enter(),first=decision(view,20);
   for(const amount of [0,-1,21])await reject(await post(client,{...first,amount}),400,'INVALID_AMOUNT');
   for(const body of ['{',[],{}, {...first,id:'rescue'}, {...first,windowId:'W0.0'}, {...first,amount:1.5},
+    {...first,duty:view.duty}, {...first,actions:['maintain']}, {...first,identity:view.identity},
     {...first,amount:'12'}, {...first,seatId:'observer'}, {...first,toCityId:'E'}, {...first,worldId:'relief'},
     JSON.stringify(first).replace('{','{"amount":1,'),JSON.stringify(first).replace(':20',':20.000000000000001')])
     await reject(await post(client,body),400,'invalid');
@@ -191,7 +213,7 @@ test('missing W6 ration or receipt freezes the original decision instead of fabr
       const {client,view}=await enter(`http://127.0.0.1:${broken.port}`);
       const first=decision(view,12);
       await reject(await post(client,first),500,'INTERNAL_ERROR');
-      expect(await refresh(client)).toEqual({...view,frozen:true,maxAmount:0});
+      expect(await refresh(client)).toEqual({...view,frozen:true,maxAmount:0,duty:{...view.duty,actions:[]}});
       await reject(await post(client,decision(view)),409,'ORDER_FROZEN');
       await reject(await post(client,first),500,'INTERNAL_ERROR');
     }finally{await broken.stop(true);}
@@ -242,7 +264,7 @@ test('INTENT-001: lost responses recover the exact order after later windows and
   await checkReceipt(other.client,first,other.view);
   for(const changed of [{...first,amount:null},{...first,windowId:fourth.windowId}])
     await reject(await post(client,changed,'receipt'),409,'ID_CONFLICT');
-  for(const bad of [{},[],{...first,seatId:'commander'},{...first,amount:0},{id:first.id,windowId:first.windowId},
+  for(const bad of [{},[],{...first,duty:view.duty},{...first,seatId:'commander'},{...first,amount:0},{id:first.id,windowId:first.windowId},
     {...first,id:'bad'},JSON.stringify(first).replace('{','{"amount":12,')])
     await reject(await post(client,bad,'receipt'),400,'invalid');
   await reject(await post({...client,cookie:''},first,'receipt'),403,'denied');
@@ -294,7 +316,7 @@ test('VIEW-001: incomplete or non-contiguous seat deltas freeze in the affected 
       const third=await submit(client,await post(client,first).then(read)),pending=decision(third);
       await reject(await post(client,pending),500,'INTERNAL_ERROR');
       expect(injected).toBeTrue();
-      const frozen={...third,frozen:true,maxAmount:0};
+      const frozen={...third,frozen:true,maxAmount:0,duty:{...third.duty,actions:[]}};
       expect(await refresh(client)).toEqual(frozen);
       await checkReceipt(client,pending,frozen);
       await checkReceipt(client,first,frozen,third.reports[0]!);

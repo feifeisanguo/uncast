@@ -263,8 +263,15 @@ export function validateLedgers(world: Frame & { domains?: Record<string, unknow
       case 'governed': once(kind, id(d.cityId)); amount(d.efficiency, 1000, 250); break;
       case 'cityTaken': case 'controlSettled': once(kind, id(d.cityId)); id(d.militaryControlId); break;
       case 'lossObserved': amount(d.loss); break;
-      case 'evidenceFrozen':
-        once(kind, id(d.incidentId)); check(seats.has(id(d.holderId)), 'INVALID_LEDGER_ID'); id(d.actorId); break;
+      case 'evidenceFrozen': {
+        const holder=id(d.holderId), incident=id(d.incidentId);
+        check(seats.has(holder), 'INVALID_LEDGER_ID'); id(d.actorId);
+        // DIP-004/009: treaty copy numbers are private to each recipient.
+        // Court incident IDs remain global; never permit a duplicate by changing actor.
+        if(e.source==='treaties') once(kind,'treatyCopy',holder,incident);
+        else once(kind,incident);
+        break;
+      }
       case 'responsibilityApplied':
         once(kind, id(d.responsibilityId)); id(d.liableFactionId); amount(d.assessed); break;
       case 'credibilityClosed': once(kind, id(d.factionId)); amount(d.deduction); amount(d.next, 100); break;

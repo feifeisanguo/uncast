@@ -296,11 +296,14 @@ function indexGenesis(g: Genesis, path: string, allowCrossBorder = false) {
       reject(`${path}.roads[${i}]`, 'expected distinct cities of one faction');
     }
   }
+  // DIP-003 / WAR-001: in a treaty map an existing road can become a front
+  // after C1. Declaring its terrain at genesis grants neither passage nor a target.
+  const interior = new Set(allowCrossBorder ? g.roads.map(r=>[r.from,r.to].sort().join('/')) : []);
   const pairs = new Set<string>();
   for (const [i, b] of (g.borders ?? []).entries()) {
     const a = cities.get(b.fromCityId), z = cities.get(b.toCityId);
-    if (!a || !z || a.id === z.id || a.ownerId === z.ownerId) {
-      reject(`${path}.borders[${i}]`, 'expected distinct cities of different factions');
+    if (!a || !z || a.id === z.id || (a.ownerId === z.ownerId && !interior.has([a.id,z.id].sort().join('/')))) {
+      reject(`${path}.borders[${i}]`, 'expected distinct cities of different factions or a treaty map road');
     }
     const key = [a.id, z.id].sort().join('/');
     if (pairs.has(key)) reject(`${path}.borders[${i}]`, 'duplicate border');

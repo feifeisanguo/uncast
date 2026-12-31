@@ -1,0 +1,32 @@
+{
+  "id": "yellow",
+  "plugins": [
+    "administration",
+    "harvest",
+    "quartermaster",
+    "field-care",
+    "siege",
+    "skirmish",
+    "initiative",
+    "tactics",
+    "field-orders",
+    "policy",
+    "paths",
+    "regimes",
+    "siege-methods",
+    "yellow-turbans",
+    "han-register"
+  ],
+  "bindings": {
+    "military.ration": "quartermaster",
+    "gameplay.initiative": "initiative",
+    "gameplay.tactics": "tactics",
+    "ai.tactics": "field-orders",
+    "gameplay.policy": "policy",
+    "gameplay.paths": "paths",
+    "gameplay.regimes": "regimes",
+    "gameplay.siege": "siege-methods",
+    "content.scenario": "yellow-turbans",
+    "content.register": "han-register"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "id": "yellow-turbans",
+  "version": "1.1.0",
+  "protocolVersion": 1,
+  "description": "黄巾之乱 · 184 年 2 月。原表六十城、九势力各自争雄，无归属城由地方守军 AI 值守。驻地、初始资源、战力、坐标与道路为试玩设定。道路分类为地图试绘，仅供显示。",
+  "modules": {"scenario": {"entry": "scenario.json"}},
+  "provides": {"content.scenario": "1.0.0"},
+  "state": {"tier": "L0"}
+}

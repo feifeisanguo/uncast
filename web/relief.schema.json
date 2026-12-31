@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:uncast:local-web:relief:1",
-  "title": "孤城待援 · 单机展示请求与响应 v1（非世界档）",
+  "$id": "urn:uncast:local-web:relief:3",
+  "title": "孤城待援 · 单机展示请求与响应 v3（非世界档）",
   "oneOf": [
     {"$ref":"#/$defs/order"}, {"$ref":"#/$defs/restart"},
     {"$ref":"#/$defs/view"}, {"$ref":"#/$defs/error"},
@@ -12,6 +12,17 @@
     "count": {"type":"integer", "minimum":0, "maximum":9007199254740991},
     "quantity": {"type":"integer", "minimum":1, "maximum":9007199254740991},
     "week": {"type":"integer", "minimum":1, "maximum":4},
+    "identity": {
+      "type":"object", "additionalProperties":false, "required":["role"],
+      "properties":{"role":{"enum":["ruler","governor","minister","general"]}}
+    },
+    "duty": {
+      "type":"object", "additionalProperties":false, "required":["kind","from","to","actions"],
+      "properties":{
+        "kind":{"const":"supply"}, "from":{"const":"A"}, "to":{"const":"C"},
+        "actions":{"type":"array", "enum":[[],["maintain"],["sendGrain","maintain"]]}
+      }
+    },
     "order": {
       "type":"object", "additionalProperties":false, "required":["id","windowId","amount"],
       "properties":{
@@ -43,7 +54,7 @@
     "garrison": {
       "type":"object", "additionalProperties":false, "required":["troopCount","morale","deserted"],
       "properties":{
-        "troopCount":{"$ref":"#/$defs/count"}, "morale":{"$ref":"#/$defs/count"}, "deserted":{"$ref":"#/$defs/count"}
+        "troopCount":{"$ref":"#/$defs/count"}, "morale":{"type":"integer","minimum":0,"maximum":100}, "deserted":{"$ref":"#/$defs/count"}
       }
     },
     "report": {
@@ -55,17 +66,50 @@
         "delivered":{"type":"array", "items":{"$ref":"#/$defs/quantity"}},
         "need":{"$ref":"#/$defs/count"}, "paid":{"$ref":"#/$defs/count"},
         "remaining":{"oneOf":[{"type":"null"},{"$ref":"#/$defs/count"}]}
-      }
+      },
+      "if":{"properties":{"order":{"const":"sent"}}},
+      "then":{"properties":{"dispatched":{"type":"array","minItems":1}}},
+      "else":{"properties":{"remaining":{"type":"null"}}}
     },
     "view": {
       "type":"object", "additionalProperties":false,
-      "required":["windowId","week","closed","frozen","cities","garrison","maxAmount","reports"],
+      "required":["identity","duty","windowId","week","closed","frozen","cities","garrison","maxAmount","reports"],
       "properties":{
+        "identity":{"$ref":"#/$defs/identity"}, "duty":{"$ref":"#/$defs/duty"},
         "windowId":{"$ref":"#/$defs/window"}, "week":{"$ref":"#/$defs/week"}, "closed":{"type":"boolean"}, "frozen":{"type":"boolean"},
-        "cities":{"type":"array", "maxItems":4, "items":{"$ref":"#/$defs/city"}},
+        "cities":{
+          "type":"array", "maxItems":4, "items":{"$ref":"#/$defs/city"},
+          "allOf":[
+            {"contains":{"type":"object","properties":{"id":{"const":"A"}}},"maxContains":1},
+            {"contains":{"type":"object","properties":{"id":{"const":"C"}}},"maxContains":1},
+            {"contains":{"type":"object","properties":{"id":{"const":"B"}}},"minContains":0,"maxContains":1},
+            {"contains":{"type":"object","properties":{"id":{"const":"D"}}},"minContains":0,"maxContains":1}
+          ]
+        },
         "garrison":{"$ref":"#/$defs/garrison"}, "maxAmount":{"$ref":"#/$defs/count"},
         "reports":{"type":"array", "maxItems":4, "items":{"$ref":"#/$defs/report"}}
-      }
+      },
+      "if":{"anyOf":[{"properties":{"closed":{"const":true}}},{"properties":{"frozen":{"const":true}}}]},
+      "then":{"properties":{"maxAmount":{"const":0},"duty":{"type":"object","properties":{"actions":{"const":[]}}}}},
+      "else":{"properties":{"duty":{"type":"object","properties":{"actions":{"type":"array","minItems":1}}}}},
+      "allOf":[
+        {
+          "if":{"properties":{"maxAmount":{"const":0}}},
+          "then":{"properties":{"duty":{"type":"object","properties":{"actions":{"type":"array","maxItems":1}}}}},
+          "else":{"properties":{"cities":{"type":"array","contains":{"type":"object","properties":{"id":{"const":"A"},"grain":{"$ref":"#/$defs/quantity"}}}}}}
+        },
+        {
+          "if":{"properties":{"closed":{"const":true}}},
+          "then":{"properties":{"frozen":{"const":false},"week":{"const":4},"reports":{"type":"array","minItems":4}}},
+          "else":{"oneOf":[
+            {"properties":{"week":{"const":1},"reports":{"type":"array","maxItems":0}}},
+            {"properties":{"week":{"const":2},"reports":{"type":"array","minItems":1,"maxItems":1}}},
+            {"properties":{"week":{"const":3},"reports":{"type":"array","minItems":2,"maxItems":2}}},
+            {"properties":{"week":{"const":4},"reports":{"type":"array","minItems":3,"maxItems":3}}},
+            {"properties":{"week":{"const":4},"frozen":{"const":true},"reports":{"type":"array","minItems":4}}}
+          ]}
+        }
+      ]
     }
   }
 }

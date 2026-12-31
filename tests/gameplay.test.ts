@@ -23,10 +23,10 @@ function single(p:PluginPack) {
   return compile([p],{['gameplay.'+p.manifest.id]:p.manifest.id});
 }
 
-test('PLUGIN-001: seven explicit recipes, exact selection, independent L0 slots and reverse discovery',async()=>{
-  const counts={standard:12,heavy:12,chronicled:13,weather:13,anchored:14,fieldcraft:11,reform:9};
+test('PLUGIN-001: eight explicit recipes, exact selection, independent L0 slots and reverse discovery',async()=>{
+  const counts={standard:12,heavy:12,chronicled:13,weather:13,anchored:14,fieldcraft:11,reform:9,yellow:15};
   const manifests=Array.from(new Bun.Glob('plugins/*/manifest.json').scanSync());
-  expect(manifests).toHaveLength(18);
+  expect(manifests).toHaveLength(21);
   const sources=new Map<string,PluginPack>();
   for(const [id,count] of Object.entries(counts)) {
     const rules=await loadRuleset('.',id,digest);

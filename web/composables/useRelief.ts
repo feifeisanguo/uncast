@@ -35,12 +35,22 @@ export function stock(view: ReliefView, id: string): number | undefined {
 }
 
 export function canSend(view: ReliefView): boolean {
-  return !view.closed && !view.frozen && stock(view, 'A') !== undefined && stock(view, 'C') !== undefined && view.maxAmount > 0;
+  return !view.closed && !view.frozen && view.duty.actions.includes('sendGrain') && view.maxAmount > 0 &&
+    stock(view, 'A') !== undefined && stock(view, 'C') !== undefined;
 }
 
-function sameWindow(view: ReliefView, original: Submission): boolean {
-  return !view.frozen && view.week === original.week && view.windowId === original.body.windowId &&
-    view.closed === !('id' in original.body);
+export function canMaintain(view: ReliefView): boolean {
+  return !view.closed && !view.frozen && view.duty.actions.includes('maintain');
+}
+
+function canDraft(view: ReliefView, amount: number | null): boolean {
+  return amount === null ? canMaintain(view) :
+    canSend(view) && Number.isSafeInteger(amount) && amount >= 1 && amount <= view.maxAmount;
+}
+
+function canSubmit(view: ReliefView, { week, body }: Submission): boolean {
+  return !view.frozen && view.week === week && view.windowId === body.windowId &&
+    ('id' in body ? canDraft(view, body.amount) : view.closed);
 }
 
 export class Rejection extends Error {
@@ -105,9 +115,9 @@ export function useRelief(
     loaded = true;
   }
 
-  function remember(original?: Submission): void {
-    restored = undefined;
-    pending.value = original;
+  function remember(original?: Submission, keepPrivate = false): void {
+    restored = keepPrivate ? original : undefined;
+    pending.value = keepPrivate ? undefined : original;
     try {
       if (!original) storage?.removeItem(storageKey);
       else storage?.setItem(storageKey, JSON.stringify({
@@ -130,17 +140,17 @@ export function useRelief(
   const review = computed<Submission | undefined>(() => {
     const v = view.value;
     if (!v || unavailable.value || v.frozen || editing.value || pending.value?.blocked) return;
-    if (pending.value) return sameWindow(v, pending.value) ? pending.value : undefined;
+    if (pending.value) return canSubmit(v, pending.value) ? pending.value : undefined;
     if (v.closed) return { week: v.week, body: { windowId: v.windowId } };
-    if (draft.value) return { week: v.week, body: draft.value };
+    if (draft.value && draft.value.windowId === v.windowId && canDraft(v, draft.value.amount)) {
+      return { week: v.week, body: draft.value };
+    }
   });
 
   function stage(amount: number | null): void {
     const v = view.value;
-    if (!v || busy.value || unavailable.value || v.frozen || v.closed || pending.value) return;
-    if (amount === null) {
-      if (editing.value || draft.value) return;
-    } else if (!editing.value || !canSend(v) || !Number.isSafeInteger(amount) || amount < 1 || amount > v.maxAmount) return;
+    if (!v || busy.value || unavailable.value || pending.value || !canDraft(v, amount)) return;
+    if (amount === null ? editing.value || draft.value : !editing.value) return;
     failure.value = '';
     draft.value = { id: crypto.randomUUID(), windowId: v.windowId, amount };
     editing.value = false;
@@ -148,18 +158,14 @@ export function useRelief(
 
   function publish(next: ReliefView, message: string): void {
     const previous = view.value;
-    const changed = previous && (previous.windowId !== next.windowId || previous.week !== next.week || previous.closed !== next.closed);
-    // Only an unchanged, still-authorized window can keep an unsent draft.
-    if (draft.value || editing.value) {
-      const amount = draft.value?.amount;
-      const lost = !canSend(next) && (editing.value || amount != null);
-      if (changed || next.frozen || lost || (amount != null && amount > next.maxAmount)) {
-        draft.value = undefined;
-        editing.value = false;
-        message += ' 原草稿失效，请按新局势重新核对。';
-      }
+    // A window id alone does not prove that its choices or facts stayed the same.
+    if ((draft.value || editing.value) && (!previous || !sameView(previous, next) ||
+        (editing.value && !canSend(next)) || (draft.value && !canDraft(next, draft.value.amount)))) {
+      draft.value = undefined;
+      editing.value = false;
+      message += ' 原草稿失效，请按新局势重新核对。';
     }
-    if (stock(next, selected.value) === undefined || (changed && next.week === 1)) selected.value = 'C';
+    if (stock(next, selected.value) === undefined || (previous?.windowId !== next.windowId && next.week === 1)) selected.value = 'C';
     view.value = next;
     unavailable.value = !!restored || !!pending.value?.blocked;
     if (next.frozen) message += ' 本局已冻结，请查看最近发布的记录。';
@@ -183,8 +189,7 @@ export function useRelief(
     const original = pending.value ?? restored;
     if (!original) return publish(current, message);
     const body = original.body;
-    if (sameWindow(current, original) && !original.blocked &&
-        (!('id' in body) || body.amount === null || body.amount <= current.maxAmount)) {
+    if (!original.blocked && canSubmit(current, original) && (!view.value || sameView(current, view.value))) {
       remember(original);
       return publish(current, message);
     }
@@ -192,8 +197,7 @@ export function useRelief(
     // A different window is not proof. Keep a restored order private until its binding is known.
     const blocked = { ...original, blocked: true, reason: original.reason ?? unknownResult };
     if (restored || current.week === 1 && current.windowId !== body.windowId) {
-      restored = blocked;
-      pending.value = undefined;
+      remember(blocked, true);
       failure.value = unknownResult;
     } else {
       remember(blocked);
@@ -274,13 +278,13 @@ export function useRelief(
   async function submit(): Promise<void> {
     const v = view.value;
     const original = review.value;
-    if (busy.value || !v || !original || !sameWindow(v, original)) return;
+    if (busy.value || !v || !original || !canSubmit(v, original)) return;
     failure.value = '';
     activity.value = notice.value = '复核中 · 正在核对原窗口和库存…';
     let posted = false;
     try {
       const current = checkView(await send());
-      if (!sameWindow(current, original) || !sameView(current, v)) {
+      if (!canSubmit(current, original) || !sameView(current, v)) {
         failure.value = '局势已变化，本次未提交。请重新核对。';
         await reconcile(current);
         return;

@@ -1,4 +1,8 @@
 // A local teaching view, not a serialized Session, room request or save format.
+export type ReliefRole = 'ruler' | 'governor' | 'minister' | 'general';
+export interface ReliefIdentity {
+  role: ReliefRole;
+}
 export interface WeekReport {
   week: number;
   order: 'sent' | 'maintain' | 'rejected';
@@ -8,7 +12,16 @@ export interface WeekReport {
   paid: number;
   remaining: number | null;
 }
+// Public teaching aliases and draft choices, not a route or an acceptance receipt.
+export interface ReliefDuty {
+  kind: 'supply';
+  from: 'A';
+  to: 'C';
+  actions: ('sendGrain' | 'maintain')[];
+}
 export interface ReliefView {
+  identity: ReliefIdentity;
+  duty: ReliefDuty;
   windowId: string;
   week: number;
   closed: boolean;
