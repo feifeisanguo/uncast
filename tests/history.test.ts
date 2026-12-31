@@ -12,6 +12,66 @@ const start=createWorld(script,rules,digest);
 const offers=(s:Session,id='commander')=>(project(s,id).domains.life as {offers:{offerId:string}[]}).offers;
 const life=(s:Session)=>s.state.domains.life as LifeState;
 
+const court:Script=await Bun.file('scenarios/court.json').json();
+const resume=(s:Session)=>restore(JSON.parse(canonical(save(s,digest))),rules,digest);
+const rowsFor=(s:Session,id:string)=>projectEvents(s,id) as {seq:number;kind:string;data:Record<string,unknown>}[];
+
+test('VIEW-001 / INF-010: original court without domains publishes authorized history across two months',()=>{
+  expect(court).not.toHaveProperty('domains');
+  const end=advanceBy(createWorld(court,rules,digest),78,digest);
+  expect(end.state.domains).toEqual({});
+  const proof={publicFactId:'court.1',liableFactionId:'south',actionType:'ambush',assessed:25};
+  const loaded=resume(end);
+  expect(loaded.history).toEqual(end.history);
+  expect(loaded.state.visibility.public.length).toBeGreaterThan(0);
+  for(const id of ['commander','observer']){
+    const rows=rowsFor(loaded,id),events=(kind:string)=>rows.filter(e=>e.kind===kind);
+    expect(rows).toEqual(rowsFor(end,id));
+    expect(rows.length).toBe(loaded.state.visibility.inboxes.find(x=>x.seatId===id)!.length);
+    expect(rows.map(e=>e.seq)).toEqual(rows.map((_,i)=>i+1));
+    expect(events('lossObserved')).toMatchObject([{phase:'W6',weekIndex:0,data:{loss:30}}]);
+    expect(events('casePublished')).toMatchObject([{phase:'C6',weekIndex:3,data:proof}]);
+    expect(events('credibilityBasis')).toMatchObject([{phase:'C6',weekIndex:7,data:proof}]);
+    expect(events('credibilityClosed')).toMatchObject([{phase:'C6',weekIndex:7,data:{factionId:'south',deduction:25,next:65,tier:'可盟'}}]);
+    expect(events('evidenceFrozen').map(e=>e.data)).toEqual(id==='commander'?[{establishedWeekIndex:1}]:[]);
+    expect(events('accepted').map(e=>e.data.id)).toEqual(id==='commander'?['invest']:[]);
+    expect(new Set(events('produced').map(e=>e.data.cityId))).toEqual(new Set(id==='commander'?['A','B','C','D']:['E']));
+    expect(canonical(rows)).not.toMatch(/incidentId|responsibilityId|actorId|releasePhase|"raid"/);
+  }
+  expect(()=>projectEvents(loaded,'unknown')).toThrow('NOT_AUTHORIZED');
+});
+
+test('SAVE-001 / CLOCK-001: court replay mid-window publishes only at W6 and C6 and resumes each seat cursor',()=>{
+  const initial=createWorld(court,rules,digest),end=advanceBy(initial,78,digest);
+  let current=initial;
+  for(const [from,seal,phase] of [[0,12,'W6'],[12,19,'W6'],[33,39,'C6'],[72,78,'C6']] as const){
+    const prior=advanceBy(current,from-current.steps,digest);
+    const pending=advanceBy(prior,seal-from-1,digest);
+    expect(pending.history).toBe(prior.history);
+    const restored=resume(pending);
+    expect(restored.history).toEqual(prior.history);
+    current=advance(restored,digest);
+    for(const {id} of initial.state.seats){
+      const prefix=projectEvents(prior,id);
+      expect(projectEvents(restored,id)).toEqual(prefix);
+      const delta=projectEvents(current,id,prefix.length);
+      expect(delta.length).toBeGreaterThan(0);
+      expect(delta).toMatchObject(delta.map((_,i)=>({seatId:id,phase,seq:prefix.length+i+1})));
+      expect([...prefix,...delta]).toEqual(projectEvents(current,id));
+    }
+  }
+  expect(current.commits).toEqual(end.commits);
+  expect(current.history).toEqual(end.history);
+});
+
+test('VIEW-001: original relief without offices gives only the issuer its private receipt',async()=>{
+  const relief:Script=await Bun.file('scenarios/relief.json').json();
+  expect(relief).not.toHaveProperty('domains');
+  const first=resume(advanceBy(createWorld(relief,rules,digest),12,digest));
+  expect(projectEvents(first,'commander')).toMatchObject([{seq:1,phase:'W6',kind:'accepted',data:{id:'rescue',remaining:2}}]);
+  expect(projectEvents(first,'observer')).toEqual([]);
+});
+
 test('VIEW-001 / SAVE-001: archive reconstructs all authorized pages without storing a second copy',()=>{
   const first=advanceBy(start,12,digest),next=advanceBy(first,105,digest);
   const log=projectEvents(first,'commander');

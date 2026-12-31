@@ -70,7 +70,9 @@ bun run simulate --resume checkpoint.json --steps 20 --trace
 
 - [anchored](presets/anchored.json) 绑定 era-anchor，固定时钟契约，不允许动态执行代码。跨纪元封印、SQLite 与有限热换见[存档示例](docs/validation/d45-era.md)。
 
-## 当前无界面版本 d4.10
+## 当前无界面版本 d4.11
+
+- 不启用可选领域也按 W6/C6 发布授权历史。信义每势力每月只有一份实扣总额；案件与外交共享上限，C4 首准在次月沿用公示编号补依据。见[结算与投影回归](tests/credibility.test.ts)、[基础历史回归](tests/history.test.ts)。
 
 - W6/C6 只把绑定、授权范围与序号写入[投影头](protocol/schema/visibility-head.schema.json)。席位事件页与已关闭的旧季命途组在会话侧保留，存档按原始阶段重演恢复。`projectEvents(session, seatId, after)` 延续原有投影接口。
 - `bun scripts/profile.ts --people 1448 --months 60` 输出 50 城八域逐阶段耗时、复制统计与逐月体积；可选 `700` 席和 `1/3/12/36/60` 月，或 `--smoke` 轻验。见[长期实测](docs/validation/d410-profile.md)。
@@ -82,7 +84,7 @@ bun run simulate --resume checkpoint.json --steps 20 --trace
 - `bun test tests/slices.test.ts tests/queries.test.ts tests/gameplay.test.ts` 检查局部复制、跨域查询与换包。
 
 - [争先与交替差分](docs/validation/d47-initiative.md) · [117 条规则与 44 个黄金用例证据](docs/validation/d46-coverage.md) · [早期八域范围](docs/validation/d4-5.md)。只做 Bun + TypeScript，Rust 保留为远期目标。没有图形界面。
-- 通过脚本 domains 显式开启 economy、intel、life、politics、registry、tactics、treaties、war。旧剧本可以重新创世；d4.10 拒绝旧版单版本快照，不改写旧档。各域进入同一周月提交和恢复流程，不另建独立模拟世界。
+- 通过脚本 domains 显式开启 economy、intel、life、politics、registry、tactics、treaties、war。旧剧本可以重新创世；d4.11 拒绝 d4.10 及更早的单版本快照，不改写旧档。各域进入同一周月提交和恢复流程，不另建独立模拟世界。
 - 运行 `bun run simulate --scenario initiative --months 8` 检查首轮争先与后续交替。新试验由 `genesis.initiative` 显式开启；未配置时保留固定攻先历史对照。
 - [本机多人房间与截止窗口](docs/validation/d45-room.md) 需宿主提供独立席位绑定，仅回环，不对外部署。[离线批量实验](docs/validation/d4-lab.md) 仍用于基础负载对照，不代表每个席位均独立战略决策。
 - [d4.4 记录](docs/validation/d4-4.md) 和更早版本仅为历史依据，功能范围以本版实测为准。

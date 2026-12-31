@@ -19,4 +19,6 @@
 
 **信义发布。** 私人确证仅供授权持有人使用，不投影待公示队列。`publicationEligible` 须有显式公示授权；首次可公示的 `releasePhase` 为 W5 时在 `releaseMonthIndex` 当月 C3 结，为 C4 时在次月 C3 结。3c 只准备获准内容；每笔公开扣分与最小依据（`publicFactId`、责任势力、行为类别及适用罚项）须在结算月同一 C6 发布，已公示者也须同批附依据。缺依据则 C6 不得发布该批，不能单发新值、档位或摘要；不披露私人证物及内部排期。验收：去掉任一笔依据，公开增量为零；补齐后重试，值、档与依据只发布一批。
 
+**d4.11 实装口径。** 无可选领域的基础世界同样按提交采集授权历史。`casePublished` 和 `credibilityBasis` 只投影 `publicFactId`、`liableFactionId`、`actionType`、`assessed`。后者用于结算月重附既有依据，不生成新编号。每个有到期正罚项的势力每月只投影一份 `credibilityClosed`，`deduction` 为外交及案件共享月限后的实际总扣，`next` 与 `tier` 取最终余额及档位。余额耗尽仍核销并记实扣 0。`treatyPenalty`、`treatyDebit`、`responsibilityApplied` 保留在权威侧。
+
 范围矩阵与证据转移见[情报册](../rules/05-information.md)。公开事件摘要只覆盖公开载荷；权威完整提交摘要用于审计，不能把内部变更数当作席位事件序号。

@@ -1,8 +1,8 @@
 {
   "id": "era-anchor",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "protocolVersion": 1,
-  "description": "登记 d4.10 固定结算时序，不可卸载，不提供执行器。",
+  "description": "登记 d4.11 固定结算时序，不可卸载，不提供执行器。",
   "modules": {
     "boundary": {
       "entry": "clock.json"

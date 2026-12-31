@@ -142,8 +142,8 @@
         {"properties":{"modules":{"required":["boundary"]}}}
       ]},
       "then": {"const": {
-        "id":"era-anchor", "version":"1.5.0", "protocolVersion":1,
-        "description":"登记 d4.10 固定结算时序，不可卸载，不提供执行器。",
+        "id":"era-anchor", "version":"1.6.0", "protocolVersion":1,
+        "description":"登记 d4.11 固定结算时序，不可卸载，不提供执行器。",
         "modules":{"boundary":{"entry":"clock.json"}}, "state":{"tier":"L3"}
       }},
       "else": {"properties":{"state":{"properties":{"tier":{"not":{"const":"L3"}}}}}}
@@ -200,7 +200,7 @@
     }
   ],
   "$defs": {
-    "boundary": {"const":{"boundary":"CLOCK-001","implementation":"kernel.d4.10","unload":"never"}},
+    "boundary": {"const":{"boundary":"CLOCK-001","implementation":"kernel.d4.11","unload":"never"}},
     "id": {
       "type": "string", "maxLength": 64, "pattern": "^[A-Za-z][A-Za-z0-9_-]*(?:\\.[A-Za-z0-9_-]+)*$",
       "not": {"enum": ["constructor", "prototype"]}

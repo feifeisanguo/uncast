@@ -139,6 +139,23 @@ describe('G16 / DIP-007 / INF-010 / ROLE-007',()=>{
       ledger:'information',data:expect.objectContaining(publicScore.data)}));
     expect(events(close(next.c4.state,11).c3,'responsibilityApplied')).toHaveLength(0);
   });
+  test('同势力同批 W5、C4 通报换内部案号，不改变下月所引的公开编号及顺序',()=>{
+    function publish(ids:string[]) {
+      const facts=ids.map((id,i)=>incident(i===0?'W5':'C4','south',id));
+      const proof=step(open(...facts),'W5',1,ids.map((id,i)=>inquiry(id,i+1)));
+      const first=close(proof.state), next=close(first.c4.state,7);
+      const notices=events(first.c4,'casePublished').map(e=>e.data);
+      const basis=events(next.c4,'credibilityBasis').map(e=>e.data);
+      expect(notices).toHaveLength(3);
+      expect(basis).toHaveLength(2);
+      expect(events(next.c4,'casePublished')).toEqual([]);
+      expect(events(close(next.c4.state,11).c4,'credibilityBasis')).toEqual([]);
+      return {notices,basis,view:courtView(next.c4.state,observer)};
+    }
+    const first=publish(['a','b','c']);
+    expect(publish(['z','b','c'])).toEqual(first);
+    expect(first.basis).toEqual(first.notices.slice(1));
+  });
   test('三件独立责任封顶 50，被截断的第三件不带往下月',()=>{
     const facts = ['i1','i2','i3'].map(id=>incident('W5','south',id));
     const orders = facts.map((f,i)=>inquiry(f.incidentId,i+1));
@@ -195,10 +212,33 @@ test('DIP-007: treaty claims and independent court evidence share one monthly ca
   expect(paid.consumed).toEqual(['breach']);
   expect(settleTreatyReceipts(start,[],[claim(40),claim(25)],'C3',3)).toEqual(paid);
   const {c3,c4}=close(paid.state);
-  expect(events(c3,'credibilityClosed')).toMatchObject([{data:{deduction:10,next:40,tier:'观望'}}]);
+  expect(events(c3,'responsibilityApplied')).toMatchObject([{data:{liableFactionId:'south',assessed:25}}]);
+  expect(events(c3,'credibilityClosed')).toMatchObject([{data:{monthIndex:0,factionId:'south',deduction:50,next:40,tier:'观望'}}]);
+  const balance=(state:CourtState)=>state.scores.find(s=>s.factionId==='south')!.credibility;
+  expect(balance(paid.state)-balance(c3.state)).toBe(10);
   expect(c4.state.scores.find(s=>s.factionId==='south')?.published).toBe(40);
   expect(settleTreatyReceipts(c4.state,paid.consumed,[claim(40)],'C3',7).events).toEqual([]);
   expect(events(close(c4.state,7).c3,'credibilityClosed')).toEqual([]);
   expect(()=>settleTreatyReceipts(start,[],[claim(-5)],'C3',3)).toThrow('INVALID_TREATY_PENALTY');
   expect(start.scores.find(s=>s.factionId==='south')?.credibility).toBe(90);
+});
+
+test('DIP-007: treaty-only close consumes excess claims, including a zero-balance month',()=>{
+  let state=initCourt(g), consumed:string[]=[];
+  for(const [monthIndex,deduction,next,tier] of [[0,50,40,'观望'],[1,40,0,'共伐之'],[2,0,0,'共伐之']] as const){
+    const w=monthIndex*4+3;
+    const claims=[50,20].map((amount,i)=>({source:'treaties',kind:'treatyPenalty',ledger:'information',
+      data:{factionId:'south',responsibilityId:`breach.${monthIndex}.${i}`,amount}} as const));
+    const paid=settleTreatyReceipts(state,consumed,claims,'C3',w);
+    expect(paid.events).toMatchObject([{kind:'treatyDebit',data:{amount:deduction}},{kind:'treatyDebit',data:{amount:0}}]);
+    expect(paid.consumed).toHaveLength(consumed.length+2);
+    expect(courtView(paid.state,observer)).toEqual(courtView(state,observer));
+    const c3=courtStep(paid.state,'C3',w,g,[],[],new Set(['south']));
+    expect(c3.events).toEqual([{kind:'credibilityClosed',ledger:'information',data:{monthIndex,factionId:'south',deduction,next,tier}}]);
+    if(deduction)expect(step(paid.state,'C3',w)).toEqual(c3);
+    state=step(c3.state,'C4',w).state;
+    consumed=paid.consumed;
+    expect(settleTreatyReceipts(state,consumed,claims,'C3',w+4).events).toEqual([]);
+    expect(close(state,w+4).c3.events).toEqual([]);
+  }
 });

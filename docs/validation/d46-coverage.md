@@ -1,4 +1,4 @@
-# Draft 4.6–4.10 · 非界面规则与黄金样例独立核对
+# Draft 4.6–4.11 · 非界面规则与黄金样例独立核对
 
 清单逐项对齐[规则总表](../rules/00-overview.md)的 **117 条定义**与[黄金表](golden-cases.md)的 **44 个向量**。这是清点分母，不是通过数。根目录运行 `bun scripts/coverage.ts` 查索引，`--operators` 运行内核启动前的探针，`--probe` 运行全部直接断言。预期来自规格，不由首次输出定标。
 
@@ -257,7 +257,7 @@
 | G30 | CLOCK-001 | 集成 | tests/strategy.test.ts:189、tests/tactics.test.ts:72、tests/wave.test.ts:127 | 余1异方次X先，同方次Y先；双场核验拒单、免费维持、兵数、实扣和反序重放 |
 | G31 | ECO-001 | 集成 | tests/season.test.ts:185、tests/policy.test.ts:82 | 换主前后双方方针改令均拒，保留手动，4周各100 |
 | G32 | ECO-006 | 领域 | tests/economy.test.ts:79 | 150锁138续锁12，再锁1拒，释放12后核销余12 |
-| G33 | VIEW-001 | 集成 | tests/disclosure.test.ts:122 | 更换隐主与原件号，旁观实际功绩别名、损失和信义同一，迟准扣25一次 |
+| G33 | VIEW-001 | 集成 | tests/disclosure.test.ts:122、tests/credibility.test.ts:79 | 更换隐主与原件号，旁观功绩、损失、信义及跨月引用不变，迟准扣25一次 |
 | G34 | WAR-008 | 提交 | tests/kernel.test.ts:35 | 前两周耗至6逃4溃96无战无接管 |
 | G35 | ECO-005、BTL-010 | 提交 | tests/registry-closure.test.ts:138、tests/frontline.test.ts:79、tests/registry-closure.test.ts:188 | 同源10队总需3逃4；显式20队同场普通攻击共池损10。独立指令仍不能绕过锁 |
 | G36 | WAR-003 | 提交 | tests/kernel.test.ts:27 | 初粮9第三周付清末周欠付64 |

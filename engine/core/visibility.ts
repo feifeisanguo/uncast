@@ -4,6 +4,8 @@ import type {CourtState} from '../rules/court.ts';
 import type {PoliticsState} from '../rules/politics.ts';
 import type {LifeState} from '../rules/life.ts';
 import {battleFacts} from '../domain/battle-facts.ts';
+import type {TreatyState} from '../rules/treaties.ts';
+import {credibilityRows} from './credibility.ts';
 import {compare} from './canonical.ts';
 
 type Seal='W6'|'C6';
@@ -165,14 +167,6 @@ function publicReading(key:string,d:RecordData,phase:Seal,legal:Map<string,strin
   if(key==='authority:meritPublished' && typeof d.publicFactId==='string' && /^merit\.[1-9]\d*$/.test(d.publicFactId) &&
      typeof d.characterId==='string' && d.characterId && d.meritKind==='spyDetected' && count(d.delta))
     return {publicFactId:d.publicFactId,characterId:d.characterId,meritKind:d.meritKind,delta:d.delta};
-  if(key==='information:credibilityClosed' && typeof d.factionId==='string' && count(d.deduction) && count(d.next) &&
-     d.next<=100 && oneOf(d.tier,['卓著','可盟','观望','难信','共伐之']))
-    return {factionId:d.factionId,deduction:d.deduction,next:d.next,tier:d.tier};
-  if((key==='information:casePublished'||key==='information:credibilityBasis') && typeof d.publicFactId==='string' && /^court\.[1-9]\d*$/.test(d.publicFactId)){
-    const facts=d.publicFacts;
-    if(record(facts) && facts.actionType==='ambush' && typeof facts.liableFactionId==='string' && count(facts.assessed))
-      return {publicFactId:d.publicFactId,actionType:facts.actionType,liableFactionId:facts.liableFactionId,assessed:facts.assessed};
-  }
 }
 
 function privateReading(key:string,d:RecordData,seat:Seat,scope:Scope,phase:Seal,pathIds:readonly string[]):Reading|undefined {
@@ -284,7 +278,7 @@ function noticeIndex(){
 }
 
 export function capture(prior:Visibility,world:Frame & ScopeWorld,events:readonly Notice[],phase:'W6'|'C6',
-  pathIds:readonly string[]=['a','b','c']):Visibility {
+  pathIds:readonly string[]=['a','b','c'],opening?:CourtState):Visibility {
   // W6 has already advanced the world cursor; C6 closes the same fourth week.
   const weekIndex=Math.max(0,world.weekIndex-1);
   const legal=new Map(world.cities.map(c=>[c.id,c.ownerId])),pending=new Set(world.pendingAccess);
@@ -299,22 +293,8 @@ export function capture(prior:Visibility,world:Frame & ScopeWorld,events:readonl
     if(visible)shared.push({kind,data:visible});
     else scoped.add({key,kind,data},phase);
   }
-  // Match this month's assessments, not the number of notices: a new C4
-  // grant for the same faction may coexist with a debit due today.
-  for(const row of shared)if(row.kind==='credibilityClosed'){
-    const applied=events.filter(e=>e.ledger==='information' && e.kind==='responsibilityApplied' &&
-      record(e.data) && e.data.liableFactionId===row.data.factionId);
-    if(!applied.length)throw Error('MISSING_PUBLIC_BASIS');
-    for(const {data} of applied){
-      if(!record(data))throw Error('MISSING_PUBLIC_BASIS');
-      const proof=world.court?.cases.find(c=>c.actorId===data.liableFactionId &&
-        c.proof?.responsibilityId===data.responsibilityId)?.proof;
-      if(!proof?.grant || proof.appliedMonthIndex!==Math.floor(weekIndex/4) ||
-         !shared.some(e=>(e.kind==='casePublished'||e.kind==='credibilityBasis') &&
-           e.data.publicFactId===proof.publicFactId && e.data.liableFactionId===data.liableFactionId &&
-           e.data.assessed===data.assessed))throw Error('MISSING_PUBLIC_BASIS');
-    }
-  }
+  if(phase==='C6')shared.push(...credibilityRows(Math.floor(weekIndex/4),events,world.court,
+    world.domains?.treaties as TreatyState|undefined,opening));
   const previous=new Map(prior.inboxes.map(box=>[box.seatId,box]));
   const inboxes=world.seats.map(seat=>{
     const last=previous.get(seat.id);

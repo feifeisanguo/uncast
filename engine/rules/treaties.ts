@@ -291,21 +291,37 @@ function grant(r:Responsibility,phase:Grant['releasePhase'],week:number,events:N
 }
 // DIP-007. Court is the sole account writer and owns its original ambush
 // responsibility keys. Only new assessments cross this boundary, before cap.
+const dueMonth=(grant:Grant)=>grant.releaseMonthIndex+Number(grant.releasePhase==='C4');
 function close(s:TreatyState,w:number,events:Notice[]) {
-  const due=s.cases.filter(r=>!r.applied&&r.grant&&r.grant.releaseMonthIndex+Number(r.grant.releasePhase==='C4')===month(w));
+  const due=s.cases.filter(r=>!r.applied&&r.grant&&dueMonth(r.grant)===month(w));
   for(const r of due.sort((a,b)=>a.week-b.week||compare(a.responsibilityId,b.responsibilityId))) {
     r.applied=true;
     if(r.assessed>0)emit(events,'treatyPenalty',{factionId:r.actor,amount:r.assessed,responsibilityId:r.responsibilityId},'information');
   }
 }
-const publicFacts=(r:Responsibility)=>({publicFactId:r.noticeId,liableFactionId:r.actor,
+export const treatyPublicFacts=(r:Responsibility)=>({publicFactId:r.noticeId,liableFactionId:r.actor,
   actionType:r.labels.includes('declaration')?'declaration':r.labels.includes('backstab')?'backstab':r.labels[0]!,assessed:r.assessed});
-function publish(s:TreatyState,events:Notice[]) {
+function noticeData(r:Responsibility) {
+  if(!r.noticeId)throw Error('MISSING_PUBLIC_BASIS');
+  return {publicFactId:r.noticeId,publicFacts:treatyPublicFacts(r)};
+}
+function publish(s:TreatyState,monthIndex:number,events:Notice[]) {
   let count=s.cases.filter(r=>r.noticeId!==null).length;
-  for(const r of s.cases.filter(r=>r.grant&&!r.noticeId).sort((a,b)=>compare(a.actor,b.actor)||compare(a.responsibilityId,b.responsibilityId))) {
+  const notices=s.cases.filter(r=>r.grant?.releaseMonthIndex===monthIndex&&!r.noticeId);
+  // Only public facts, use as a current basis and standing for sanctions can
+  // distinguish aliases in this batch. Never number by the liability key.
+  const current=(r:Responsibility)=>Number(r.applied&&r.assessed>0);
+  notices.sort((a,b)=>compare(a.actor,b.actor)||compare(treatyPublicFacts(a).actionType,treatyPublicFacts(b).actionType)||
+    a.assessed-b.assessed||current(b)-current(a)||Number(b.cause)-Number(a.cause));
+  for(const r of notices) {
     r.noticeId=`diplomacy.${++count}`;
-    emit(events,'casePublished',{publicFactId:r.noticeId,publicFacts:publicFacts(r)},'information');
+    emit(events,'casePublished',noticeData(r),'information');
   }
+  // A prior C4 grant keeps its original alias. Only reissue the basis at
+  // settlement, even when the cap reduced the actual debit to zero.
+  const bases=s.cases.filter(r=>r.grant?.releasePhase==='C4'&&dueMonth(r.grant)===monthIndex&&r.applied&&r.assessed>0)
+    .map(noticeData).sort((a,b)=>compare(a.publicFactId,b.publicFactId));
+  for(const data of bases)emit(events,'credibilityBasis',data,'information');
 }
 
 function publicCause(s:TreatyState,ctx:Context,id:string,target:string) {
@@ -453,7 +469,7 @@ function tick(s:TreatyState,ctx:Context,events:Notice[]) {
     case 'W5':evaluate(s,ctx,events);break;
     case 'C1':cede(s,ctx,events);break;
     case 'C3':close(s,w,events);break;
-    case 'C4':publish(s,events);break;
+    case 'C4':publish(s,month(w),events);break;
   }
 }
 function valid(v:Params[string]|undefined,type:Argument) {
@@ -509,7 +525,7 @@ export const treaties:Domain<TreatyState>={
       ...(c.strength==='confirmed'?{actorId:r.actor}:{suspectId:r.actor})})));
     for(const c of s.copies)if(permitted&&holds(c.holder,seat))evidence.push({incidentId:c.incidentId,strength:c.strength,
       ...(c.strength==='confirmed'?{actorId:c.actor}:{suspectId:c.actor})});
-    const notices=s.cases.filter(r=>r.noticeId).map(publicFacts).sort((a,b)=>compare(a.publicFactId!,b.publicFactId!));
+    const notices=s.cases.filter(r=>r.noticeId).map(treatyPublicFacts).sort((a,b)=>compare(a.publicFactId!,b.publicFactId!));
     const declarations=s.declarations.map(({claimantId,targetId,effectiveWeekIndex,ended})=>({claimantId,targetId,effectiveWeekIndex,ended}));
     return {agreements,evidence,notices,declarations,campaigns:structuredClone(s.campaigns)};
   },

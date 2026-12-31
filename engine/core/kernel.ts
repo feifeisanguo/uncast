@@ -42,7 +42,7 @@ import {domainFrame} from './slices.ts';
 import {servingLoyalty} from '../rules/intel.ts';
 import {archiveClosedPaths,type LifeState,type PathArchive} from '../rules/life.ts';
 
-export const version='d4.10';
+export const version='d4.11';
 const week:Phase[]=['W0','W1','W2','W3','W4','W5','W6'];
 export const schedule:readonly Phase[]=Object.freeze(['M0','M1','M2','M3','M4',...week,...week,...week,...week,'C1','C2','C3','C4','C5','C6'] as Phase[]);
 export interface Session {
@@ -346,7 +346,13 @@ function extensions(c:Candidate,phase:Phase,weekIndex:number,digest:Digest,only:
   if(phase==='C3'&&s.domains.treaties){
     const proposal=settleTreatyReceipts(s.court,s.revoked,signals,phase,weekIndex);
     s.court=proposal.state;s.revoked=proposal.consumed;
-    for(const event of proposal.events)emit(c,phase,event.ledger,event.kind,event.data);
+    // A consumed claim still needs a monthly close when the available balance is zero.
+    const assessed=new Set<string>();
+    for(const event of proposal.events){
+      emit(c,phase,event.ledger,event.kind,event.data);
+      assessed.add(event.data.factionId);
+    }
+    return assessed;
   }
 }
 function runPhase(c:Candidate,phase:Phase,script:Script,rules:CompiledRuleset,digest:Digest,evaluation:'forward'|'reverse'){
@@ -371,10 +377,10 @@ function runPhase(c:Candidate,phase:Phase,script:Script,rules:CompiledRuleset,di
     }
   }
   if(phase==='W4')extensions(c,phase,actualWeek,digest,'all',c.orders,id=>id!=='tactics');
-  if(phase==='M4'||phase==='W3'||phase==='C2'||phase==='C3')extensions(c,phase,actualWeek,digest);
+  const assessed=phase==='M4'||phase==='W3'||phase==='C2'||phase==='C3' ? extensions(c,phase,actualWeek,digest) : undefined;
   if(!(phase==='C5'&&s.domains.life)&&['M1','M2','M3','M4','W5','C3','C4','C5'].includes(phase)){
     const incoming=phase==='W5'?c.inquiries:phase==='C5'?script.intents.filter(i=>i.kind==='choose'&&i.weekIndex===actualWeek):c.orders.filter(i=>i.kind==='truce');
-    const proposal=courtStep(s.court,phase,actualWeek,s,incoming,phase==='W5'?facts:[]);
+    const proposal=courtStep(s.court,phase,actualWeek,s,incoming,phase==='W5'?facts:[],assessed);
     s.court=proposal.state;
     for(const e of proposal.events)emit(c,phase,e.ledger,e.kind,e.data);
   }
@@ -634,8 +640,8 @@ function seal(s:Session,c:Candidate,phase:'W6'|'C6',digest:Digest):{entry:Commit
   state.pluginState=updatePluginState(s.rules,s.state.pluginState,phase,c.events);
   validateLedgers(state,c.events);
   const pathIds=month&&state.domains.life ? [...s.rules.gameplay!.paths!.cards.map(card=>card.id),'ab'] : undefined;
-  const history=Object.keys(state.domains).length?capture(s.history,state,c.events,phase,pathIds):s.history;
-  if(history!==s.history)state.visibility=visibilityHead(history);
+  const history=capture(s.history,state,c.events,phase,pathIds,s.state.court);
+  state.visibility=visibilityHead(history);
   for(const city of state.cities)invariant(liquid(state,city.id)>=0,'OVERDRAWN_RESERVATION');
   const totals=totalBalance(state);invariant(canonical(totals)===canonical(c.expected),'UNBALANCED_LEDGER');
   verifyRosters(state.units,state.rosters);

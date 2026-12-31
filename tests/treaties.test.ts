@@ -110,12 +110,80 @@ test('DIP-004/007: W5 confirmed but private, C4 release queues only next C3, sin
   f.act(2,'C','publishProof',{incidentId:'treaty.1'},'proofNotHeld');
   expect(f.tick(3,'C3')).toEqual([]);
   f.act(3,'B','reviewProof',{incidentId:'treaty.1'});expect(f.view('C')).toEqual(before);
-  expect(f.tick(3,'C4')[0]?.kind).toBe('casePublished');
+  const data={publicFactId:'diplomacy.1',publicFacts:{publicFactId:'diplomacy.1',liableFactionId:'A',actionType:'backstab',assessed:40}};
+  expect(f.tick(3,'C4')).toEqual([{kind:'casePublished',ledger:'information',data}]);
   expect(f.view('C')).toMatchObject({notices:[{liableFactionId:'A',assessed:40,publicFactId:'diplomacy.1'}]});
   f.act(4,'B','publishProof',{incidentId:'treaty.1'},'alreadyGranted');
   expect(f.tick(7,'C3')).toEqual([{kind:'treatyPenalty',ledger:'information',data:{amount:40,factionId:'A',responsibilityId:f.state.cases[0]!.responsibilityId}}]);
-  expect(f.tick(7,'C3')).toEqual([]);expect(f.tick(11,'C3')).toEqual([]);
+  expect(f.tick(7,'C3')).toEqual([]);
+  expect(f.tick(7,'C4')).toEqual([{kind:'credibilityBasis',ledger:'information',data}]);
+  expect(f.tick(7,'C4')).toEqual([]);
+  expect(f.tick(11,'C3')).toEqual([]);expect(f.tick(11,'C4')).toEqual([]);
   expect(f.court.scores[0]!.credibility).toBe(90);
+});
+
+test('INF-010: no delayed basis for an unassessed or unapplied case',()=>{
+  for(const penalty of [0,20]) {
+    const f=setup();f.agree({...loan,penalty});f.tick(1,'W5');
+    expect(f.tick(3,'C3')).toEqual([]);
+    f.act(3,'B','reviewProof',{incidentId:'treaty.1'});
+    expect(f.tick(3,'C4')).toMatchObject([{kind:'casePublished',data:{publicFacts:{assessed:penalty}}}]);
+    if(!penalty)expect(f.tick(7,'C3')).toEqual([]);
+    expect(f.tick(7,'C4')).toEqual([]);
+  }
+});
+
+test('INF-010: a missing prior alias cannot be silently replaced at settlement',()=>{
+  const f=setup();
+  f.tick(0,'W5',[battle]);
+  f.tick(1,'W5',[{...battle,data:{attackerUnitId:'A',defenderUnitId:'B',round:1,battleId:'second'}}]);
+  f.tick(3,'C3');
+  for(const incidentId of ['treaty.1','treaty.2'])f.act(3,'B','reviewProof',{incidentId});
+  f.tick(3,'C4');f.tick(7,'C3');
+  f.state.cases[0]!.noticeId=null;
+  expect(()=>f.tick(7,'C4')).toThrow('MISSING_PUBLIC_BASIS');
+});
+
+test('VIEW-001: renaming battle receipts preserves public references across W5 and C4 grants',()=>{
+  function run(first:string,last:string) {
+    const f=setup();
+    const attack=(battleId:string):Notice=>({...battle,data:{attackerUnitId:'A',defenderUnitId:'B',round:1,battleId}});
+    f.tick(0,'W5',[attack(first),attack('middle'),attack(last)]);
+    f.act(1,'B','publishProof',{incidentId:'treaty.1'});
+    expect(f.tick(3,'C3')).toMatchObject([{data:{amount:25}}]);
+    for(const incidentId of ['treaty.2','treaty.3'])f.act(3,'B','reviewProof',{incidentId});
+    const notices=f.tick(3,'C4');
+    expect(notices.map(e=>e.kind)).toEqual(['casePublished','casePublished','casePublished']);
+    expect(f.tick(7,'C3')).toHaveLength(2);
+    const basis=f.tick(7,'C4');
+    expect(basis.map(e=>e.kind)).toEqual(['credibilityBasis','credibilityBasis']);
+    return {notices,basis,view:f.view('C')};
+  }
+  const result=run('a','z');
+  expect(run('z','a')).toEqual(result);
+  expect(result.basis.map(e=>e.data)).toEqual(result.notices.slice(1).map(e=>e.data));
+});
+
+test('DIP-006/008: declaration IDs cannot shift public penalties or which notice supports sanctions',()=>{
+  function run(free:string,charged:string) {
+    const f=setup();
+    f.tick(0,'W5',[{...battle,data:{attackerUnitId:'B',defenderUnitId:'A',round:1,battleId:'raid'}}]);
+    const claim={targetId:'B',incidentId:'treaty.1'};
+    f.act(4,'A','classifyCause',claim);
+    f.act(4,'A','declareWar',{...claim,cause:'confirmed'},undefined,free);
+    f.act(4,'A','declareWar',{targetId:'C',cause:'fabricated'},undefined,charged);
+    f.tick(4,'W5');
+    expect(f.tick(7,'C3')).toMatchObject([{data:{factionId:'A',amount:20}}]);
+    const notices=f.tick(7,'C4');
+    expect(notices.map(e=>e.kind)).toEqual(['casePublished','casePublished']);
+    for(const e of notices) {
+      const {publicFactId:noticeId,publicFacts:{assessed}}=e.data as {publicFactId:string;publicFacts:{assessed:number}};
+      f.act(8,'D','sanction',{campaignId:'call',targetId:'A',noticeId,responseType:'embargo'},assessed===20?undefined:'noticeRequired');
+    }
+    expect(f.state.campaigns).toHaveLength(1);
+    return {notices,view:f.view('D')};
+  }
+  expect(run('a','z')).toEqual(run('z','a'));
 });
 
 test('DIP-005/006: holder, target and version bind the declaration; costs are independent',()=>{

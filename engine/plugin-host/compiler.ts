@@ -5,8 +5,8 @@ import {counterWindows} from './counters.ts';
 import {parseRolls} from './rolls.ts';
 import {gameplaySlots,parseGameplay} from './gameplay.ts';
 
-const hostVersion='1.10.0';
-const boundary:CoreBoundary={boundary:'CLOCK-001',implementation:'kernel.d4.10',unload:'never'};
+const hostVersion='1.11.0';
+const boundary:CoreBoundary={boundary:'CLOCK-001',implementation:'kernel.d4.11',unload:'never'};
 const slots={
   ...gameplaySlots,
   'M4.production':{op:'production',read:'city',propose:'produce'},

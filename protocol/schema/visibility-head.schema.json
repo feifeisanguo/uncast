@@ -1,6 +1,6 @@
 {
   "$schema":"https://json-schema.org/draft/2020-12/schema",
-  "title":"d4.10 committed visibility head (state.visibility)",
+  "title":"d4.11 committed visibility head (state.visibility)",
   "$comment":"The authority rebuilds authorized pages at the original W6/C6 boundaries during restore. No raw pages or cursor supplied by a client are trusted.",
   "type":"object",
   "additionalProperties":false,

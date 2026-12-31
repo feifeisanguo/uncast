@@ -25,11 +25,12 @@ export type CourtState = {
 
 // Current protocol profile: one original incident per ambush, one verified inquiry,
 // and three fixed zero-randomness cards. These are trial values, not generic rates.
-const initialCredibility = 90, ambushPenalty = 25, monthlyCap = 50, inquiryMerit = 8;
+const initialCredibility = 90, inquiryMerit = 8;
+export const ambushPenalty = 25, monthlyCap = 50;
 const cards = ['a','b','c'], defaultCard = 'c';
 const monthOf = (week:number) => Math.floor(week / 4);
 const orderBySeat = (a:Intent,b:Intent) => compare(a.seatId,b.seatId) || a.sequence-b.sequence || compare(a.intentId,b.intentId);
-const tier = (score:number) => score >= 80 ? '卓著' : score >= 60 ? '可盟' : score >= 40 ? '观望' : score >= 20 ? '难信' : '共伐之';
+export const tier = (score:number) => score >= 80 ? '卓著' : score >= 60 ? '可盟' : score >= 40 ? '观望' : score >= 20 ? '难信' : '共伐之';
 
 export function initCourt(g:Genesis):CourtState {
   const factions = new Set([...g.seats.map(s=>s.factionId), ...g.cities.map(c=>c.ownerId), ...g.units.map(u=>u.ownerId)]);
@@ -124,7 +125,8 @@ function debitFor(score:CourtState['scores'][number],assessed:number){
 }
 
 export function applyTreatyDebits(previous:CourtState,consumed:readonly string[],effects:readonly TreatyEffect[]){
-  const seen=new Set(consumed),events:CourtEvent[]=[];
+  const seen=new Set(consumed);
+  const events:{kind:'treatyDebit';ledger:'information';data:{factionId:string;amount:number;responsibilityId:string}}[]=[];
   const scores=previous.scores.map(score=>({...score}));
   const claims=new Map<string,TreatyEffect>();
   for(const effect of effects){
@@ -150,7 +152,7 @@ export function applyTreatyDebits(previous:CourtState,consumed:readonly string[]
 }
 
 // DIP-007: consume all eligible keys, including the portion above the cap.
-function closeCredibility(state:CourtState,monthIndex:number,events:CourtEvent[]) {
+function closeCredibility(state:CourtState,monthIndex:number,events:CourtEvent[],treatyDebitFactions?:ReadonlySet<string>) {
   const totals = new Map<string,number>();
   const due = state.cases.filter((c):c is Case & {proof:Proof}=>{
     const grant = c.proof?.grant;
@@ -164,9 +166,11 @@ function closeCredibility(state:CourtState,monthIndex:number,events:CourtEvent[]
   const applied = new Set(due.map(c=>c.incidentId));
   state.cases = state.cases.map(c=>c.proof && applied.has(c.incidentId) ? {...c,proof:{...c.proof,appliedMonthIndex:monthIndex}} : c);
   state.scores = state.scores.map(score=>{
-    const total = totals.get(score.factionId);
-    if (!total) return score;
-    const deduction = debitFor(score,total), next = score.credibility-deduction;
+    const total = totals.get(score.factionId)??0;
+    // Treaty receipts have already posted. Their faction set also covers a
+    // positive assessment against an empty account, invisible in the balance.
+    if (!total && score.published===score.credibility && !treatyDebitFactions?.has(score.factionId)) return score;
+    const next = score.credibility-debitFor(score,total), deduction = score.published-next;
     events.push({kind:'credibilityClosed',ledger:'information',data:{monthIndex,factionId:score.factionId,deduction,next,tier:tier(next)}});
     return {...score,credibility:next};
   });
@@ -210,7 +214,10 @@ function review(state:CourtState,monthIndex:number,events:CourtEvent[]) {
   }
   state.merits = [...merits].sort(([a],[b])=>compare(a,b)).map(([characterId,politicalMerit])=>({characterId,politicalMerit}));
   let count = state.cases.filter(c=>c.proof?.publicFactId).length;
-  const notices = fresh.filter(c=>c.proof.grant).sort((a,b)=>compare(a.actorId,b.actorId));
+  // For otherwise identical ambush notices, number this batch's bases first.
+  // The remaining aliases will be cited at the next close.
+  const notices = fresh.filter(c=>c.proof.grant).sort((a,b)=>compare(a.actorId,b.actorId) ||
+    Number(b.proof.appliedMonthIndex===monthIndex)-Number(a.proof.appliedMonthIndex===monthIndex));
   for (const c of notices) {
     const publicFactId = `court.${++count}`;
     c.proof.publicFactId = publicFactId;
@@ -224,14 +231,15 @@ function review(state:CourtState,monthIndex:number,events:CourtEvent[]) {
     proof.publicMeritId = `merit.${++awardCount}`;
     events.push({kind:'meritPublished',ledger:'authority',data:publicMerit(proof)!});
   }
-  for (const c of state.cases) {
+  // Repeat only prior C4 bases, in public order rather than incident order.
+  const bases = state.cases.flatMap(c=>{
     const proof = c.proof;
-    if (proof?.appliedMonthIndex!==monthIndex) continue;
+    if (proof?.appliedMonthIndex!==monthIndex) return [];
     if (!proof.grant || !proof.publicFactId) throw Error('MISSING_PUBLIC_BASIS');
-    // A prior C4 notice is not a second publication. Repeat just its basis
-    // alongside this month's debit; a W5 grant already has a notice above.
-    if (proof.grant.releasePhase==='C4') events.push({kind:'credibilityBasis',ledger:'information',
-      data:{publicFactId:proof.publicFactId,publicFacts:publicFacts(c)}});
+    return proof.grant.releasePhase==='C4' ? [{publicFactId:proof.publicFactId,publicFacts:publicFacts(c)}] : [];
+  });
+  for (const data of bases.sort((a,b)=>compare(a.publicFactId,b.publicFactId))) {
+    events.push({kind:'credibilityBasis',ledger:'information',data});
   }
   state.scores = state.scores.map(s=>({...s,published:s.credibility}));
 }
@@ -254,12 +262,12 @@ function choosePaths(state:CourtState,week:number,g:Genesis,intents:readonly Int
 }
 
 export function courtStep(previous:CourtState,phase:Phase,weekIndex:number,genesis:Genesis,
-  intents:readonly Intent[],facts:readonly Fact[]):{state:CourtState;events:CourtEvent[]} {
+  intents:readonly Intent[],facts:readonly Fact[],treatyDebitFactions?:ReadonlySet<string>):{state:CourtState;events:CourtEvent[]} {
   const state = {...previous}, events:CourtEvent[] = [];
   switch (phase) {
     case 'M1': case 'M2': case 'M3': case 'M4': negotiate(state,phase,weekIndex,genesis,intents,events); break;
     case 'W5': freezeEvidence(state,weekIndex,genesis,intents,facts,events); break;
-    case 'C3': closeCredibility(state,monthOf(weekIndex),events); break;
+    case 'C3': closeCredibility(state,monthOf(weekIndex),events,treatyDebitFactions); break;
     case 'C4': review(state,monthOf(weekIndex),events); break;
     case 'C5': if (weekIndex%12===11) choosePaths(state,weekIndex,genesis,intents,events); break;
   }
