@@ -4,6 +4,10 @@ import { specs } from '../../protocol/domains/life.ts';
 import { canonical, compare } from '../core/canonical.ts';
 import { attrition, feed } from './domain.ts';
 import { applyAttritionToRoster, verifyRoster } from './roster.ts';
+import {mentor,type MentorshipState} from './mentorship.ts';
+import {appoint} from './appointments.ts';
+import { eraView, nextEraMonth, planEraClose, type EraLife } from './era-life.ts';
+export { initializeEraLife } from './era-life.ts';
 
 // LIFE trial profile. neutral is reserved for cities without any of the three powers.
 // A roleless seat there starts with its own genesis stores, never a share of the city.
@@ -68,13 +72,16 @@ type Life = {
   interests:{monthId:number;requestId:string;seatId:string;ranking:ReturnType<typeof weighInterest>}[];
   fame:number;familyFame:number;politicalMerit:number;defenses:string[];suspended:boolean;deathEventId:string|null;
   bequest:{heirId:string;relicId:string|null;flagId:string|null}|null;
-  goalId:'defend'|'independent';achieved:boolean|null;independent:boolean;fortId:string|null;foundedId:string|null;
+  ambition?:{title:string;path:Path};
+  goalId:'defend'|'independent'|'aspiration';achieved:boolean|null;independent:boolean;fortId:string|null;foundedId:string|null;
   cityId:string|null;gold:number;food:number;army:PrivateArmy|null;entryId:string|null;
 };
 type Holding = {cityId:string;interimHolderId:string|null;contested:boolean;since:number;retained:number|null;
   petition:{seatId:string;intentId:string;weekIndex:number;since:number}|null};
 type Outcome = {monthId:number;leaders:string[];status:'continuing'|'dominance'|'deadline'};
 export type LifeState = {
+  era?:EraLife;
+  mentorship?:MentorshipState;
   lives:Life[];holdings:Holding[];moves:{characterId:string;cityId:string}[];
   deaths:{characterId:string;deathEventId:string}[];claims:{seatId:string;characterId:string}[];
   observers:{seatId:string;previousId:string;heirId:string|null}[];
@@ -145,7 +152,9 @@ function eligible(l:Life,seasonId:number,{cards:deck,base,perFact,factCap,flagBo
   for(const card of deck) {
     if(l.ranks[card.path]>=4) continue;
     const matched=new Set(l.facts.filter(f=>f.seasonId===seasonId&&f.path===card.path).map(f=>f.sourceEventId)).size;
-    const weight=base+perFact*Math.min(factCap,matched)+(l.flags.includes(card.flag)?flagBonus:0);
+    const pursuit=l.ambition?.path===card.path&&l.ranks[card.path]<3;
+    const weight=base+perFact*Math.min(factCap,matched)+(l.flags.includes(card.flag)?flagBonus:0)+
+      (pursuit?perFact*factCap+flagBonus+1:0);
     if(!Number.isSafeInteger(weight)) throw Error('INVALID_PATHS');
     cards.push({id:card.id,path:card.path,weight,requires:[],options:['advance'],defaultId:'advance'});
   }
@@ -243,6 +252,10 @@ function closePaths(s:LifeState,ctx:Context,events:Notice[],edit:EditLife) {
       pathRank=l.ranks[card.path]+1;
       l.ranks={...l.ranks,[card.path]:pathRank};l.flags=add(l.flags,card.flag);
       if(pathRank===4) l.titles=add(l.titles,card.title);
+      if(l.ambition?.path===card.path && pathRank===3){
+        l.titles=add(l.titles,l.ambition.title);
+        personal(l,events);
+      }
       l.titleBonusPermille=Math.min(150,l.titles.length*50);
       emit(events,'relationship','pathAdvanced',{characterId,pathId:card.path,rank:pathRank,titleId:pathRank===4?card.title:null,flags:[...l.flags]});
     } else {
@@ -258,7 +271,7 @@ function closePaths(s:LifeState,ctx:Context,events:Notice[],edit:EditLife) {
 // of a character are four distinct operations. Never read this month's C4 here.
 function personal(l:Life,events:Notice[]) {
   if(l.achieved!==null) return;
-  l.achieved=l.goalId==='defend'?l.politicalMerit>=50&&l.defenses.length>0:!!l.fortId&&!!l.foundedId;
+  l.achieved=l.ambition?l.ranks[l.ambition.path]>=3:l.goalId==='defend'?l.politicalMerit>=50&&l.defenses.length>0:!!l.fortId&&!!l.foundedId;
   emit(events,'relationship','personalOutcome',{characterId:l.id,goalId:l.goalId,achieved:l.achieved});
 }
 function observe(seat:Seat,world:Frame) {
@@ -269,15 +282,22 @@ function observe(seat:Seat,world:Frame) {
 }
 function settleDeaths(s:LifeState,ctx:Context,events:Notice[],edit:EditLife) {
   const {world,weekIndex}=ctx;
-  const dying=new Set(s.deaths.map(d=>d.characterId));
-  for(const {characterId,deathEventId} of [...s.deaths].sort((a,b)=>compare(a.characterId,b.characterId))) {
+  const batch=s.era&&planEraClose(s.era,s,world,weekIndex);
+  if(s.era&&!batch) return;
+  const dying=batch?.dying??new Set(s.deaths.map(d=>d.characterId));
+  const deaths=batch?Array.from(dying,characterId=>({characterId,deathEventId:`era.${characterId}`})):
+    s.deaths.toSorted((a,b)=>compare(a.characterId,b.characterId));
+  for(const {characterId,deathEventId} of deaths) {
     const row=person(s,characterId),seat=seatOf(world,characterId);
-    if(!seat||!row||!alive(row)) continue;
+    // The historical deadline is unconditional, even during suspension.
+    // Unseated register entries without a personal journal use era.records.
+    if(!row||row.deathEventId||!batch&&(!seat||row.suspended)) continue;
     const l=edit(row);
-    const {role,factionId}=seat;
     l.deathEventId=deathEventId;personal(l,events);
     const gift=l.bequest,target=person(s,gift?.heirId);
-    const heir=target&&alive(target)&&!dying.has(target.id)?edit(target):null;
+    // Spreading the year's deaths over several closes must not let an earlier
+    // member pass a unique object to a later member of the same cohort.
+    const heir=target&&alive(target)&&!(batch?.excluded??dying).has(target.id)?edit(target):null;
     const relicIds:string[]=[],inheritedFlags:string[]=[];
     if(heir&&gift) {
       heir.fame=Number((400n*BigInt(l.fame)+500n)/1000n)+heir.familyFame;
@@ -291,6 +311,8 @@ function settleDeaths(s:LifeState,ctx:Context,events:Notice[],edit:EditLife) {
     }
     const heirId=heir?.id??null;
     emit(events,'relationship','lifeArchived',{deathEventId,characterId,heirId,relicIds,inheritedFlags,fame:heir?.fame??null});
+    if(batch||!seat) continue;
+    const {role,factionId}=seat;
     if(role==='ruler'||role==='governor') {
       const candidates:Candidate[]=[];
       for(const candidate of s.lives) {
@@ -314,6 +336,31 @@ function settleDeaths(s:LifeState,ctx:Context,events:Notice[],edit:EditLife) {
     s.observers.push({seatId:seat.id,previousId:characterId,heirId});
     observe(seat,world);
     emit(events,'authority','participationChanged',{seatId:seat.id,previousId:characterId,characterId:null,mode:'observe',weekIndex});
+  }
+  if(batch) {
+    s.era=batch.era;
+    s.appointments=s.appointments.filter(a=>!dying.has(a.characterId));
+    for(const {seat,previousId,successor} of batch.replacements) {
+      // The office, controller and faction survive even an interregnum.
+      // No inherited wallet, personal attributes or C5 answer for a prior life.
+      const wallet=world.remaining.find(r=>r.seatId===seat.id);
+      if(wallet) wallet.points=0;
+      if(successor) {
+        seat.characterId=successor.id;seat.politics=successor.politics;
+        if(!person(s,successor.id)){
+          const next=initial(seat);
+          if(successor.ambition){next.ambition={...successor.ambition};next.goalId='aspiration';}
+          s.lives=[...s.lives,next];
+        }
+      } else {
+        delete seat.characterId;delete seat.politics;
+      }
+      const successorId=successor?.id??null;
+      emit(events,'authority','successionResolved',{officeId:seat.id,successorId,vacancy:!successor});
+      emit(events,'authority','participationChanged',{seatId:seat.id,previousId,characterId:successorId,
+        mode:successor?'succeed':'acting',weekIndex});
+    }
+    return;
   }
   s.deaths=s.deaths.filter(d=>person(s,d.characterId)?.suspended);
 }
@@ -599,6 +646,18 @@ function issue(s:LifeState,ctx:Context,i:Action,out:Result<LifeState>,edit:EditL
   const l=person(s,actor.characterId);
   if(!l||!alive(l)) return 'outOfScope';
   switch(i.action) {
+    case 'appointGeneral': {
+      if(!s.era)return 'outOfScope';
+      const result=appoint(s.era,ctx,i);
+      if(result.reject)return result.reject;
+      s.era=result.era;out.events.push(...result.events);return;
+    }
+    case 'mentor': {
+      if(!s.era||!s.mentorship)return 'outOfScope';
+      const result=mentor(s.mentorship,ctx,i,s.era);
+      if(result.reject)return result.reject;
+      s.mentorship=result.state;out.events.push(...result.events);return;
+    }
     case 'origin': {
       const id=String(a.originId);
       if(!origins.includes(id)) return 'lifeEffectForbidden';
@@ -621,7 +680,7 @@ function issue(s:LifeState,ctx:Context,i:Action,out:Result<LifeState>,edit:EditL
     }
     case 'trialDeath':
       // Deliberately no target field, no rumour/campaign result as a substitute.
-      if(a.confirm!==true||Object.keys(a).length!==1||i.batchId||actor.controller==='ai'||s.deaths.some(d=>d.characterId===l.id)) return 'outOfScope';
+      if(s.era||a.confirm!==true||Object.keys(a).length!==1||i.batchId||actor.controller==='ai'||s.deaths.some(d=>d.characterId===l.id)) return 'outOfScope';
       s.deaths=[...s.deaths,{characterId:l.id,deathEventId:i.intentId}];return;
     case 'preset':edit(l).preset=[a.first,a.second,a.third].filter((v):v is string=>typeof v==='string');return;
     case 'choose': {
@@ -664,7 +723,13 @@ function apply(previous:LifeState,ctx:Context,i:Action|null):Result<LifeState> {
     case 'W0':changeSeats(s,ctx,events);break;
     case 'W1':arrive(s,ctx,events,edit);break;
     case 'W2':supply(s,ctx,out,edit);break;
-    case 'W5':reconcile(s,ctx,events,edit);break;
+    case 'W5':
+      reconcile(s,ctx,events,edit);
+      if(s.era&&s.mentorship){
+        const result=mentor(s.mentorship,ctx,null,s.era);
+        s.mentorship=result.state;events.push(...result.events);
+      }
+      break;
     case 'C1':
       if(s.lastClose!==ctx.weekIndex) {
         s.appointments=s.appointments.slice();s.observers=s.observers.slice();
@@ -672,7 +737,10 @@ function apply(previous:LifeState,ctx:Context,i:Action|null):Result<LifeState> {
       }
       break;
     case 'C5':closePaths(s,ctx,events,edit);break;
-    case 'C6':goals(s,ctx,events,edit);break;
+    case 'C6':
+      goals(s,ctx,events,edit);
+      if(s.era) s.era=nextEraMonth(s.era,ctx.weekIndex);
+      break;
   }
   return out;
 }
@@ -698,15 +766,21 @@ export function archiveClosedPaths(previous:LifeState,archive:PathArchive,weekIn
   return next?{state:s,archive:next}:{state:previous,archive};
 }
 export function lifeView(s:LifeState,seat:Seat,world:Frame,archive:PathArchive={}) {
-  const current=world.seats.find(x=>x.id===seat.id);
+  const current=world.seats.find(x=>x.id===seat.id&&x.characterId===seat.characterId&&x.factionId===seat.factionId);
+  const view=journal(s,seat,world,archive,current);
+  return s.era?{...structuredClone(view),era:eraView(s.era,current)}:view;
+}
+function journal(s:LifeState,seat:Seat,world:Frame,archive:PathArchive,current:Seat|undefined) {
   const publicView={world:s.world,biographies:s.lives.filter(l=>l.titles.length||l.deathEventId).map(l=>({characterId:l.id,
     titles:[...l.titles],archived:!!l.deathEventId}))};
-  if(!current||current.characterId!==seat.characterId||current.factionId!==seat.factionId) return publicView;
+  if(!current) return publicView;
+  if(s.era&&current.role==='ruler'&&!current.characterId) return {...publicView,mode:'acting'};
   const l=person(s,current.characterId);
   if(!l||l.deathEventId) return {...publicView,mode:'observe',available:s.lives.filter(x=>available(s,world,seat.id,x.id)).map(x=>x.id)};
   if(l.suspended) return publicView;
   return {...publicView,mode:'active',characterId:l.id,originId:l.originId,flags:l.flags,relicIds:l.relicIds,titles:l.titles,ranks:l.ranks,
     titleBonusPermille:l.titleBonusPermille,clues:l.clues,preset:l.preset,goalId:l.goalId,achieved:l.achieved,
+    ...(l.ambition?{ambition:{...l.ambition,rank:l.ranks[l.ambition.path],required:3}}:{}),
     faction:s.outcomes.find(x=>x.factionId===seat.factionId)??null,
     interests:l.interests.filter(x=>x.seatId===seat.id),
     offers:[...archive['@'+l.id]??[],...l.offers].filter(o=>o.characterId===l.id&&o.seatId===seat.id).map(o=>({offerId:o.offerId,deadline:o.deadline,

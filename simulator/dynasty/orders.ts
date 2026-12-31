@@ -1,4 +1,6 @@
 import type { Room } from '../../engine/core/room.ts';
+import { mentorOrders } from './mentorship.ts';
+import { worksOrders } from './works.ts';
 import { standingOrders } from './standing.ts';
 import type { Briefing } from '../../engine/core/briefing.ts';
 import type { GameplayRules } from '../../protocol/plugin.ts';
@@ -8,10 +10,10 @@ import type { Choice, Gazette, PickOrder } from '../../web/campaign.ts';
 
 export const policies = {develop:'发展',attack:'进取',defend:'固守',transport:'转运',manual:'常规'} as const;
 export type Window = NonNullable<ReturnType<Room['current']>['window']>;
-export interface Catalog {atlas:Gazette; names:Map<string,string>; gameplay:GameplayRules}
+export interface Catalog {deadline?:number;atlas:Gazette; names:Map<string,string>; gameplay:GameplayRules}
 type Head={seatId:string;intentId:string;sequence:number;weekIndex:number};
 type Issue=(h:Head,n:number)=>Intent;
-type Add=(choice:Omit<Choice,'id'>,issue:Issue,attack?:boolean)=>void;
+export type Add=(choice:Omit<Choice,'id'>,issue:Issue,attack?:boolean)=>void;
 const action=(domain:string,action:string,args:Params):Issue=>h=>({...h,kind:'act',domain,action,args});
 const quantity=(max:number)=>({min:1,max,step:1,amount:Math.min(100,max)});
 export function card(c:Catalog,id:string){return c.gameplay.paths?.cards.find(x=>x.id===id)?.title??'兼修';}
@@ -113,6 +115,12 @@ function battle(b:Briefing,c:Catalog,w:Window,add:Add){
     add({...ref,name:'撤离',hint:'尝试退出战斗，可能发生溃走。'},order('withdraw'));
     const catalog=c.gameplay.tactics!;
     const points=tacticsView(b).commands.find(x=>x.unitId===unit)?.command??catalog.command;
+    for(const art of u.arts??[]){
+      if(art.commandCost>points)continue;
+      add({...ref,name:`${art.source==='learned'?'师传':'本领'} · ${art.name}`,
+        hint:`${art.skill} · 近战强击 ${art.powerPermille}‰ · 指挥消耗 ${art.commandCost}。`},
+        order('technique',{techniqueId:art.id}));
+    }
     for(const t of catalog.techniques){
       const range=t.range==='weapon'?(u.type==='crossbow'?2:1):t.range;
       if(t.slot!==1||t.commandCost>points||range!==1)continue;
@@ -136,11 +144,27 @@ export function desk(b:Briefing,c:Catalog,w:Window){
   if(w.phase==='W0'){
     weekly(b,c,add);
     standingOrders(b,add);
+    mentorOrders(b,add);
+    const life=b.view.domains.life as {nominees?:{unitId:string;personId:string;name:string;leadership:number;politics:number}[]};
+    for(const nominee of life.nominees??[]){
+      const row=b.units.find(r=>r.unit.id===nominee.unitId);
+      if(!row||row.active||row.locked||row.assault||!row.unit.troopCount)continue;
+      const {unitId:unit,personId,name,leadership,politics}=nominee;
+      add({group:'任将',city:row.unit.cityId,unit,nominee:personId,name:`任 ${name} 领军`,
+        hint:`统率 ${leadership} · 政治 ${politics} · 取代${c.names.get(unit)??'署理守军'}，本月限换一次，周令 1。`},
+        action('life','appointGeneral',{unitId:unit,personId}));
+    }
   }
+  if(w.phase==='M2'||w.phase==='W0')worksOrders(b,add,w.phase);
   if(w.phase==='W4'){limit=Math.min(w.slots?.length??0,w.slots?.[0]?.remaining??0);battle(b,c,w,add);}
   if(w.phase==='C5'){
     limit=1;
-    for(const id of w.offer!.cardIds)add({group:'命途',name:card(c,id),hint:'季末由本人锁答，封账后生效。'},h=>({...h,kind:'choose',cardId:id}));
+    const goal=(b.view.domains.life as {ambition?:{title:string;path:string;rank:number;required:number}}).ambition;
+    for(const id of w.offer!.cardIds){
+      const path=c.gameplay.paths?.cards.find(x=>x.id===id)?.path;
+      const hint=goal&&goal.path===path&&goal.rank<goal.required?`志向「${goal.title}」 · ${goal.rank}/${goal.required}，封账后进阶。`:'季末由本人锁答，封账后生效。';
+      add({group:'命途',name:card(c,id),hint},h=>({...h,kind:'choose',cardId:id}));
+    }
   }
   function compile(picks:PickOrder[]):Intent[]{
     if(picks.length>limit||w.phase==='C5'&&picks.length!==1)throw Error('INVALID_ORDER');
@@ -149,9 +173,13 @@ export function desk(b:Briefing,c:Catalog,w:Window){
       const choice=choices.find(x=>x.id===p.id), issue=handlers.get(p.id);
       if(!choice||!issue)throw Error('INVALID_ORDER');
       // A W0 standing instruction is independent of the sortie for that unit.
-      const key=choice.group==='战术方针'?`standing.${choice.unit}`:
+      const key=choice.group==='研习'?'research':choice.group==='战术方针'?`standing.${choice.unit}`:
         choice.unit?`unit.${choice.unit}`:choice.group==='内政'?`policy.${choice.city}`:choice.id;
-      if(used.has(key))throw Error('CONFLICT');used.add(key);
+      const reserved=[key];
+      if(choice.nominee)reserved.push(`nominee.${choice.nominee}`);
+      if(choice.teacher)reserved.push(`unit.${choice.teacher}`);
+      if(choice.recipient)reserved.push(`unit.${choice.recipient}`);
+      for(const id of reserved){if(used.has(id))throw Error('CONFLICT');used.add(id);}
       if(choice.min===undefined?p.amount!==undefined:!Number.isSafeInteger(p.amount)||p.amount!<choice.min||p.amount!>choice.max!)throw Error('INVALID_AMOUNT');
       return issue({seatId:b.view.seatId,weekIndex:b.view.weekIndex-Number(w.phase==='C5'),intentId:`human.${w.windowId}.${sequence}`,sequence},p.amount??0);
     });

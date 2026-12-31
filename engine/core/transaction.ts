@@ -45,6 +45,7 @@ export interface Candidate {
   state:Snapshot;events:JournalEvent[];expected:Balance;coefficients:CompiledRuleset['coefficients'];
   gameplay:CompiledRuleset['gameplay'];
   tacticalAI?:CompiledRuleset['tacticalAI'];
+  eraRoads?:readonly (readonly [string,string,'land'|'water'|'pass'|'ford'])[];
   lanes:{cityId:string;efficiency:number;siege:boolean;ration?:Ration}[];
   hunger:HungerReceipt[];
   attacks:AcceptedAttack[];

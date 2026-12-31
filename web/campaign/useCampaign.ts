@@ -149,13 +149,13 @@ export function useCampaign(send: Send = postCampaign) {
     peeked.value = undefined;
     return perform({ op: 'peek', code: code.trim() });
   }
-  function enter(mode: 'solo' | 'host' | 'join', seat: string, name: string, code = '') {
+  function enter(mode: 'solo' | 'host' | 'join', seat: string, name: string, code = '', historical = false) {
     if (table.value || uncertain.value || !name.trim() || name.trim().length > 20 || !atlas.value?.factions.some(f => f.id === seat && f.playable !== false)) return;
     if (mode === 'join') {
       if (peeked.value?.code !== code.trim() || peeked.value.seats.includes(seat)) return;
       return perform({ op: 'join', code: code.trim(), seat, name: name.trim() });
     }
-    return perform({ op: 'create', seat, name: name.trim(), multiplayer: mode === 'host' });
+    return perform({ op: 'create', seat, name: name.trim(), multiplayer: mode === 'host', ...(historical ? {historical:true as const} : {}) });
   }
   function start() {
     if (table.value?.host && !game.value && !uncertain.value) return perform({ op: 'start' });
@@ -174,6 +174,10 @@ export function useCampaign(send: Send = postCampaign) {
     const value = amount === undefined ? initialAmount(c) : amount;
     if (!validAmount(c, value)) return;
     const order = value === undefined ? { id } : { id, amount: value };
+    if (previous && conflict(g, draft.value.filter((_,i)=>i!==index), c)) {
+      error.value='这项操作还占用另一道军令中的部队或人选，请先撤销冲突项。';
+      return;
+    }
     if (previous) draft.value.splice(index, 1, order);
     else if (draft.value.length < orderLimit(g)) draft.value.push(order);
   }

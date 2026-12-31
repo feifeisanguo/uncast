@@ -54,6 +54,7 @@ export interface CommonsOptions {
 interface Player { seat: string; name: string; token: string }
 interface Room {
   code: string; multiplayer: boolean; players: Player[]; game: Game | null; last: number;
+  dynasty: Dynasty; historical: boolean;
 }
 
 const exact = (body: Body, ...keys: string[]) => Object.keys(body).length === keys.length && keys.every(k => Object.hasOwn(body, k));
@@ -73,8 +74,13 @@ function parse(body: Body): CampaignRequest | null {
     case 'peek': return exact(body, 'op', 'code') && code ? { op, code } : null;
     case 'create': case 'join':
       if (!text(seat, 128) || !text(name, 20)) return null;
-      if (op === 'create') return exact(body, 'op', 'seat', 'name', 'multiplayer') && typeof multiplayer === 'boolean'
-        ? { op, seat, name: name.trim(), multiplayer } : null;
+      if (op === 'create') {
+        if (typeof multiplayer !== 'boolean') return null;
+        const fields = ['op', 'seat', 'name', 'multiplayer'];
+        if (exact(body, ...fields)) return { op, seat, name: name.trim(), multiplayer };
+        return exact(body, ...fields, 'historical') && body.historical === true
+          ? { op, seat, name: name.trim(), multiplayer, historical:true } : null;
+      }
       return exact(body, 'op', 'seat', 'name', 'code') && code ? { op, seat, name: name.trim(), code } : null;
     case 'lock':
       if (!exact(body, 'op', 'window', 'orders') || !text(window, 128) || !Array.isArray(orders) ||
@@ -101,7 +107,7 @@ export function createCommons({ load = loadCampaign, clock = Date.now, maxRooms 
   if (!Number.isSafeInteger(maxRooms) || maxRooms < 1 || maxRooms > 1024 || !Number.isSafeInteger(ttl) || ttl < 1)
     throw Error('房间配置无效。');
   const rooms = new Map<string, Room>();
-  let loading: Promise<Dynasty> | undefined, lastTime = 0;
+  let loading: Promise<Dynasty> | undefined, historical: Promise<Dynasty> | undefined, lastTime = 0;
 
   function apply(dynasty: Dynasty, input: CampaignRequest, cookie: string, token: string | undefined) {
     const now = lastTime = Math.max(lastTime, Math.floor(clock()));
@@ -113,7 +119,7 @@ export function createCommons({ load = loadCampaign, clock = Date.now, maxRooms 
       if (player) binding = { room, player };
     }
     if (input.op === 'catalog') return reply({ atlas });
-    if (input.op === 'register') return reply({ people: dynasty.people ?? [] });
+    if (input.op === 'register') return binding?.room.historical ? campaignError(403) : reply({ people: dynasty.people ?? [] });
     if (input.op === 'peek') {
       const room = rooms.get(input.code);
       if (!room?.multiplayer || room.game) return campaignError(404);
@@ -123,7 +129,8 @@ export function createCommons({ load = loadCampaign, clock = Date.now, maxRooms 
     function table(room: Room, player: Player, game: Front | null, fresh = false) {
       const data: Table = {
         code: room.code, host: room.players[0] === player, seat: player.seat, multiplayer: room.multiplayer,
-        players: room.players.map(({ seat, name }) => ({ seat, name })), atlas, game,
+        players: room.players.map(({ seat, name }) => ({ seat, name })), atlas:room.dynasty.atlas, game,
+        ...(room.historical ? {historical:true} : {}),
       };
       return reply({ table: data }, 200, fresh ? `${cookie}=${player.token}; Path=${campaignPath}; HttpOnly; SameSite=Strict` : undefined);
     }
@@ -137,7 +144,7 @@ export function createCommons({ load = loadCampaign, clock = Date.now, maxRooms 
         const code = crypto.getRandomValues(new Uint8Array(16)).toHex().toUpperCase();
         if (rooms.has(code)) return campaignError(503);
         const game = input.multiplayer ? null : dynasty.start([seat], false, now);
-        room = { code, multiplayer: input.multiplayer, players: [player], game, last: now };
+        room = { code, multiplayer: input.multiplayer, players: [player], game, last: now, dynasty, historical:!!input.historical };
       } else {
         const lobby = rooms.get(input.code);
         if (!lobby?.multiplayer || lobby.game) return campaignError(404);
@@ -156,8 +163,8 @@ export function createCommons({ load = loadCampaign, clock = Date.now, maxRooms 
     if (input.op === 'start') {
       if (room.players[0] !== player) return campaignError(403);
       if (game || !room.multiplayer) return campaignError(409);
-      const seats = atlas.factions.map(f => f.id).filter(id => room.players.some(p => p.seat === id));
-      game = dynasty.start(seats, true, now);
+      const seats = room.dynasty.atlas.factions.map(f => f.id).filter(id => room.players.some(p => p.seat === id));
+      game = room.dynasty.start(seats, true, now);
     }
     if (input.op === 'lock') {
       if (!game) return campaignError(409);
@@ -182,7 +189,14 @@ export function createCommons({ load = loadCampaign, clock = Date.now, maxRooms 
     const body = await postJson(request), input = body && parse(body);
     if (!input) return campaignError(400);
     try {
-      loading ??= load(join(import.meta.dir, '..')).catch(error => { loading = undefined; throw error; });
+      const root=join(import.meta.dir,'..');
+      if(input.op==='create' && input.historical){
+        if(load!==loadCampaign)return campaignError(400);
+        historical ??= import('./dynasty.ts').then(m=>m.loadDynasty(root,'historical'))
+          .catch(error=>{historical=undefined;throw error;});
+        return apply(await historical,input,cookie,token);
+      }
+      loading ??= load(root).catch(error => { loading = undefined; throw error; });
       // Finish all I/O before resolving the binding, checking the window and
       // calling the synchronous game. No await between validation and publication.
       return apply(await loading, input, cookie, token);

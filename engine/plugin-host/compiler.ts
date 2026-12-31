@@ -1,6 +1,6 @@
 import type {CompiledRuleset, CoreBoundary, CounterDecl, Digest, GameplayRules, Hook, Op, PluginManifest, PluginPack, Preset} from '../../protocol/plugin.ts';
 import {canonical,compare,deepFreeze} from '../core/canonical.ts';
-import {check,counterField,list,record,validateManifest,validatePreset} from './validation.ts';
+import {check,counterField,list,parseEra,record,validateManifest,validatePreset} from './validation.ts';
 import {counterWindows} from './counters.ts';
 import {parseRolls} from './rolls.ts';
 import {gameplaySlots,parseGameplay} from './gameplay.ts';
@@ -102,6 +102,7 @@ function parsePack(pack:PluginPack) {
     check(requested.length===expected.size && requested.every(k=>expected.has(k)),`CAPABILITY_MISMATCH: ${manifest.id}.${key}`);
   }
 
+  const era=modules.era?parseEra(files[modules.era.entry]):undefined;
   const scenario=modules.scenario?parseScenario(files[modules.scenario.entry]):undefined;
   const register=modules.register?parseRegister(files[modules.register.entry]):undefined;
   const coefficients=new Map<Coefficient,number>();
@@ -117,7 +118,7 @@ function parsePack(pack:PluginPack) {
     }
     check(coefficients.size>0,'EMPTY_CONTENT');
   }
-  return {manifest,files,hooks,coefficients,counters,rolls,gameplay,scenario,register,tacticalAI};
+  return {manifest,files,hooks,coefficients,counters,rolls,gameplay,scenario,register,era,tacticalAI};
 }
 type ParsedPack=ReturnType<typeof parsePack>;
 
@@ -169,7 +170,7 @@ function resolveOrder(selected:Map<string,ParsedPack>,bindings:Preset['bindings'
   return order;
 }
 
-function normalizedPack({manifest,files,counters,rolls,gameplay,hooks,scenario,register}:ParsedPack):PluginPack {
+function normalizedPack({manifest,files,counters,rolls,gameplay,hooks,scenario,register,era}:ParsedPack):PluginPack {
   // These lists are sets; do not reorder the caller's arrays or ordered file data.
   const normalized:PluginManifest={...manifest};
   const {dependencies,capabilities,metadata,state}=manifest;
@@ -178,6 +179,7 @@ function normalizedPack({manifest,files,counters,rolls,gameplay,hooks,scenario,r
     const rules=[...hooks].sort(compare).map(hook=>({hook,op:slots[hook].op}));
     files={...files,[manifest.modules.content!.entry]:gameplay,[manifest.modules.rules!.entry]:rules};
   }
+  if(era)files={...files,[manifest.modules.era!.entry]:era};
   if(scenario)files={...files,[manifest.modules.scenario!.entry]:scenario};
   if(register)files={...files,[manifest.modules.register!.entry]:register};
   if(counters)files={...files,[manifest.modules.counters!.entry]:counters};
@@ -213,12 +215,18 @@ export function compileRuleset(packs:readonly PluginPack[],preset:Preset,digest:
   let tacticalAI:CompiledRuleset['tacticalAI'];
   let scenario:CompiledRuleset['scenario'];
   let register:CompiledRuleset['register'];
+  let era:CompiledRuleset['era'];
   const plugins=orderedPlugins.map(id=>{
     const pack=selected.get(id)!;
     if(pack.tacticalAI){
       check(!tacticalAI,'DUPLICATE_AI_TACTICS');
       check(bindings['ai.tactics']===id,'MISSING_BINDING: ai.tactics');
       tacticalAI=pack.tacticalAI;
+    }
+    if(pack.era){
+      check(!era,'DUPLICATE_ERA');
+      check(bindings['content.era']===id,'MISSING_BINDING: content.era');
+      era=pack.era;
     }
     if(pack.scenario){
       check(!scenario,'DUPLICATE_SCENARIO');
@@ -246,6 +254,22 @@ export function compileRuleset(packs:readonly PluginPack[],preset:Preset,digest:
     if(manifest.modules.boundary)boundaries[id]={...boundary};
     return {id,version:manifest.version,manifestHash:digest(canonical(manifest)),contentHash:digest(canonical(files))};
   });
+  if(era) {
+    check(scenario?.roadKinds && register,'MISSING_ERA_CONTEXT');
+    const people=new Map(register.map(p=>[p.id,p]));
+    for(const city of scenario.cities) {
+      const person=people.get(city.generalId);
+      check(person?.name===city.general && person.appearYear===city.appearYear,'ERA_REGISTER_MISMATCH');
+    }
+    // parseScenario already checked exact coverage and both endpoints of every road.
+    const endpoints=new Set<string>();
+    for(const [a,b,kind] of scenario.roadKinds) {
+      endpoints.add(kind+':'+a);
+      endpoints.add(kind+':'+b);
+    }
+    for(const gear of era.gear)for(const city of gear.cities)
+      check(endpoints.has(gear.terrain+':'+city),'INVALID_ERA_ENDPOINT: '+gear.id+'.'+city);
+  }
   if(hooks['W4.battle'])check(coefficients.baseDamagePermille!==undefined&&coefficients.deadPermille!==undefined&&coefficients.woundedPermille!==undefined&&coefficients.deadPermille+coefficients.woundedPermille===1000,'BATTLE_COEFFICIENTS');
   const rolls=orderedPlugins.flatMap(id=>{
     const {manifest,rolls}=selected.get(id)!;
@@ -258,6 +282,8 @@ export function compileRuleset(packs:readonly PluginPack[],preset:Preset,digest:
   }
   const effective={protocolVersion:1 as const,bindings,hooks,coefficients,counters,...(gameplay?{gameplay}:{}),
     ...(tacticalAI?{tacticalAI}:{})};
-  const lock={...effective,hostVersion,plugins,rolls,...(tacticalAI?{tacticalAIAdapter:'1.0.0'}:{}),...(register?{registerAdapter:'1.0.0'}:{}),...(scenario?{scenarioAdapter:'1.0.0'}:{}),...(Object.keys(boundaries).length?{boundaries}:{})};
-  return deepFreeze<CompiledRuleset>({...effective,...(scenario?{scenario}:{}),...(register?{register}:{}),packs:sources,boundaries,manifestHash:digest(canonical(lock)),orderedPlugins,rolls,lock});
+  const lock={...effective,hostVersion,plugins,rolls,...(tacticalAI?{tacticalAIAdapter:'1.0.0'}:{}),...(register?{registerAdapter:'1.0.0'}:{}),...(scenario?{scenarioAdapter:'1.0.0'}:{}),
+    ...(era?{eraAdapter:'1.0.0'}:{}),...(Object.keys(boundaries).length?{boundaries}:{})};
+  return deepFreeze<CompiledRuleset>({...effective,...(scenario?{scenario}:{}),...(register?{register}:{}),...(era?{era}:{}),
+    packs:sources,boundaries,manifestHash:digest(canonical(lock)),orderedPlugins,rolls,lock});
 }

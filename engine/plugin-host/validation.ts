@@ -1,4 +1,6 @@
+import type {EraData,EraGear,EraNode} from '../../protocol/era.ts';
 import type {PluginManifest, Preset} from '../../protocol/plugin.ts';
+import {compare} from '../core/canonical.ts';
 
 export function check(ok:unknown, reason:string):asserts ok {
   if(!ok)throw Error(reason);
@@ -69,6 +71,10 @@ export function validatePreset(value:unknown):asserts value is Preset {
   check(value.plugins.length>0,'EMPTY_PRESET');
   record(value.bindings);
   for(const [key,provider] of Object.entries(value.bindings)){ id(key); id(provider); }
+  if(Object.hasOwn(value.bindings,'content.era')) {
+    for(const key of ['content.scenario','content.register'])
+      check(Object.hasOwn(value.bindings,key),`MISSING_BINDING: ${key}`);
+  }
 }
 
 function text(value:unknown):void {
@@ -78,6 +84,57 @@ function text(value:unknown):void {
 export function counterField(value:unknown):asserts value is string {
   check(typeof value==='string' && /^[a-z][A-Za-z0-9]{0,63}$/.test(value) &&
     value!=='constructor' && value!=='prototype','INVALID_COUNTER_FIELD');
+}
+
+function eraLabel(value:unknown):asserts value is string {
+  check(typeof value==='string' && /^\p{Script=Han}{1,64}$/u.test(value),'INVALID_ERA_LABEL');
+}
+
+// ECO-014: the three fixed costs give a topological order, independent of file order.
+export function parseEra(raw:unknown):EraData {
+  record(raw,['months','nodes','gear']);
+  check(raw.months===360,'INVALID_ERA_MONTHS');
+  list(raw.nodes);list(raw.gear);
+  check(raw.nodes.length===18,'INVALID_ERA_SIZE');
+  const nodeIds=new Set<string>();
+  const nodes=raw.nodes.map((row):EraNode=>{
+    record(row,['id','name','chain','requires','cost','rate']);
+    const {id:key,name,chain,requires,cost,rate}=row;
+    id(key);eraLabel(name);eraLabel(chain);
+    if(requires!==null)id(requires);
+    check(!nodeIds.has(key),'DUPLICATE_ERA_ID');
+    nodeIds.add(key);
+    check((cost===100 || cost===150 || cost===200) && rate===25,'INVALID_ERA_STUDY');
+    return {id:key,name,chain,requires,cost,rate};
+  }).sort((a,b)=>a.cost-b.cost || compare(a.id,b.id));
+  const tips=new Map<string,EraNode>();
+  for(const node of nodes) {
+    const prev=tips.get(node.chain);
+    check(node.requires===(prev?.id??null) && node.cost===(prev?prev.cost+50:100),'INVALID_ERA_CHAIN');
+    tips.set(node.chain,node);
+  }
+  check(tips.size===6,'INVALID_ERA_CHAIN');
+
+  const gearIds=new Set<string>(),used=new Set<string>();
+  const gear=raw.gear.map((row):EraGear=>{
+    record(row,['id','name','node','kind','terrain','cities','gold','training']);
+    const {id:key,name,node,kind,terrain,cities,gold,training}=row;
+    id(key);eraLabel(name);id(node);ids(cities);
+    check(!gearIds.has(key) && !nodeIds.has(key),'DUPLICATE_ERA_ID');
+    gearIds.add(key);
+    check(nodeIds.has(node),'UNKNOWN_ERA_NODE');
+    used.add(node);
+    check(kind==='fleet' || kind==='special','INVALID_ERA_KIND');
+    check(terrain==='water' || (kind==='special' && (terrain==='pass' || terrain==='land' || terrain==='ford')),'INVALID_ERA_TERRAIN');
+    check(cities.length>0 && cities.length<=512 && cities.every(c=>/^[A-Za-z][A-Za-z0-9_-]{0,27}$/.test(c)),'INVALID_ERA_CITIES');
+    check(typeof gold==='number' && Number.isSafeInteger(gold) && gold>0,'INVALID_ERA_GOLD');
+    check(typeof training==='number' && Number.isInteger(training) && training>=1 && training<=15,'INVALID_ERA_TRAINING');
+    return {id:key,name,node,kind,terrain,cities:[...cities].sort(compare),gold,training};
+  }).sort((a,b)=>compare(a.id,b.id));
+  const fleets=gear.filter(g=>g.kind==='fleet').length;
+  check(fleets>=3 && gear.length-fleets>=6,'INVALID_ERA_GEAR_COUNT');
+  for(const tip of tips.values())check(used.has(tip.id),'UNUSED_ERA_CHAIN');
+  return {months:raw.months,nodes,gear};
 }
 
 // Validate before the loader uses any module path. Only local keys can be claimed.
@@ -95,7 +152,7 @@ export function validateManifest(value:unknown):asserts value is PluginManifest 
     if(metadata.author!==undefined)text(metadata.author);
     if(metadata.tags!==undefined){ list(metadata.tags); for(const tag of metadata.tags)text(tag); }
   }
-  record(modules,['register','scenario','content','rules','rolls','counters','boundary','ai']);
+  record(modules,['era','register','scenario','content','rules','rolls','counters','boundary','ai']);
   const entries=new Set<string>();
   for(const [key,mod] of Object.entries(modules)) {
     const path=entry(mod,key==='rules'||key==='ai').toLowerCase();
@@ -119,6 +176,16 @@ export function validateManifest(value:unknown):asserts value is PluginManifest 
     record(dependencies);
     record(dependencies.contracts);
     check(dependencies.contracts['gameplay.tactics']==='1.0.0','INVALID_AI_DEPENDENCY');
+  }
+  if(modules.era!==undefined || (provides && Object.hasOwn(provides,'content.era'))) {
+    record(provides,['content.era']);
+    record(state,['tier','ownedFields']);
+    check(modules.era!==undefined && entries.size===1 && provides['content.era']==='1.0.0' &&
+      state.tier==='L0','INVALID_ERA_MODULE');
+    record(dependencies);
+    record(dependencies.contracts);
+    check(dependencies.contracts['content.scenario']==='1.0.0' &&
+      dependencies.contracts['content.register']==='1.0.0','INVALID_ERA_DEPENDENCY');
   }
   if(modules.scenario!==undefined || (provides && Object.hasOwn(provides,'content.scenario'))) {
     record(provides,['content.scenario']);

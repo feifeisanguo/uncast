@@ -1,0 +1,10 @@
+{
+  "id": "han-era",
+  "version": "1.0.0",
+  "protocolVersion": 1,
+  "description": "汉末三十年 · 六条工艺链、六种地域兵与三类战船。产地取自剧本道路端点，工艺、费用与训练为试玩设定。",
+  "modules": {"era": {"entry": "era.json"}},
+  "dependencies": {"contracts": {"content.scenario": "1.0.0", "content.register": "1.0.0"}},
+  "provides": {"content.era": "1.0.0"},
+  "state": {"tier": "L0"}
+}

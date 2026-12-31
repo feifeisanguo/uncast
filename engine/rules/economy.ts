@@ -1,4 +1,8 @@
-import type { Action, Context, Domain, Frame, Notice, Params, Result } from '../../protocol/domain.ts';
+import type { Action, Context, Domain, DomainInputs, Frame, Notice, Params, Result } from '../../protocol/domain.ts';
+import type { EraData, EraGear } from '../../protocol/era.ts';
+import type { ScenarioData } from '../../protocol/plugin.ts';
+import { createWorks, eraEquipment, worksView, type EraWorks } from './era-works.ts';
+import { verifyRoster } from './roster.ts';
 import type { City, Genesis, Seat } from '../../protocol/model.ts';
 import { specs } from '../../protocol/domains/economy.ts';
 import { defensePermille, initialPolicies, isPolicy, type CityPolicy } from './policy.ts';
@@ -27,11 +31,12 @@ type Claim = {
 type Market = {marketId:string; index:number; next:number; supply:number; demand:number};
 type Tech = {
   factionId:string; chainId:string; nodeId:string; requires:string[]; baseCost:number; studyPerWeek:number;
-  minLagWeeks:number; rollbackPermille:number; restudyPermille:number; progress:number; cost:number;
+  minLagWeeks?:number; rollbackPermille?:number; restudyPermille?:number; progress:number; cost:number;
   method:string|null; sourceWeekIndex:number; unlockedWeek:number|null; pausedUntil:number; restudy:boolean;
 };
 type Material = {factionId:string;nodeId:string;sourceId:string;weekIndex:number;method:string};
 export interface EconomyState {
+  works?:EraWorks;
   policies:CityPolicy[];
   accounts:Account[]; book:Account[]; charges:Quote[]; loans:Loan[]; claims:Claim[]; vouchers:Voucher[];
   population:{cityId:string;expected:number;flowIds:string[]}[];
@@ -82,6 +87,19 @@ function init(world:Frame):EconomyState {
     [{cityId:c.id,expected:c.populationPersons,flowIds:[]}]);
   return {accounts,book,population,charges:[],loans:[],claims:[],vouchers:[],markets:[market('global')],zones:[],
     policies:initialPolicies(world),grants:grants(world),tech:[],materials:[],usedRights:[],receipts:[],lastTick:{},transit:[],holds:[],pendingResidents:[],delivered:[],losses:[]};
+}
+
+export { eraEquipment };
+export function initializeEraWorks(s:EconomyState,world:Frame,scenario:ScenarioData,era:EraData):void {
+  check(!s.works && !s.tech.length && !Object.keys(s.lastTick).length && !s.receipts.length,'eraAlreadyInitialized');
+  const works=createWorks(world,scenario,era);
+  const factions=scenario.factions.filter(f=>f.playable && world.seats.some(a=>a.factionId===f.id)).map(f=>f.id).sort(compare);
+  check(factions.length && new Set(factions).size===factions.length,'invalidEraFaction');
+  // Original research only. No implicit diffusion, disruption or restudy coefficients.
+  s.tech=factions.flatMap(factionId=>works.nodes.map(n=>({factionId,nodeId:n.id,chainId:n.chain,
+    requires:n.requires===null ? [] : [n.requires],baseCost:n.cost,cost:n.cost,studyPerWeek:n.rate,
+    progress:0,sourceWeekIndex:0,unlockedWeek:null,pausedUntil:0,method:null,restudy:false})));
+  s.works=works;
 }
 
 // ECO-008/009. Only reviewed receipts enter these counters, never submitted quantities.
@@ -371,6 +389,11 @@ function study(s:EconomyState,ctx:Context,factionId:string,a:Params) {
   const week=ctx.weekIndex;
   const t=get(node(s,factionId,a.nodeId as string),'invalidTechDag');
   const method=a.method as string;
+  if (s.works) {
+    check(method==='original' && a.sourceId===undefined && a.sourceFactionId===undefined,'studyUnavailable');
+    check(t.requires.every(id=>node(s,factionId,id)?.unlockedWeek!=null),'prerequisiteLocked');
+    check(!s.tech.some(x=>x.factionId===factionId && x.method!==null && x.unlockedWeek===null),'studyUnavailable');
+  }
   check(t.unlockedWeek===null && week>=t.pausedUntil && (t.method===null ||
     (t.method==='trade' && method==='trade')),'studyUnavailable');
   let sourceWeekIndex=week, multiplier=1000;
@@ -396,12 +419,12 @@ function study(s:EconomyState,ctx:Context,factionId:string,a:Params) {
   }
   if (!t.method) t.sourceWeekIndex=sourceWeekIndex;
   t.method=method;
-  t.cost=rate(t.baseCost,t.restudy ? t.restudyPermille : multiplier);
+  t.cost=rate(t.baseCost,t.restudy ? get(t.restudyPermille,'missingStudyBasis') : multiplier);
 }
 function advanceTech(s:EconomyState,ctx:Context,events:Notice[]) {
   const week=ctx.weekIndex;
   for (const e of ctx.events) {
-    if (e.ledger!=='information') continue;
+    if (s.works || e.ledger!=='information') continue;
     if (e.kind==='techMaterial') {
       const m=e.data as Material & {verified:boolean};
       if (m.verified===true && ['fragment','artisan','spy'].includes(m.method) && m.weekIndex<=week &&
@@ -421,14 +444,14 @@ function advanceTech(s:EconomyState,ctx:Context,events:Notice[]) {
       s.materials.push({nodeId,method:'spy',factionId:d.factionId,weekIndex:week,sourceId:d.operationId});
       if (!targets.includes(nodeId)) continue;
       const t=get(node(s,d.victimId,nodeId),'asymmetricTarget');
-      const lostProgress=d.acquisition>=90 ? t.progress : d.acquisition>=65 ? rate(t.progress,t.rollbackPermille) : 0;
+      const lostProgress=d.acquisition>=90 ? t.progress : d.acquisition>=65 ? rate(t.progress,get(t.rollbackPermille,'missingStudyBasis')) : 0;
       t.progress-=lostProgress;
       if (d.acquisition<65) t.pausedUntil=(Math.floor(week/12)+1)*12;
       else if (d.acquisition>=90 || t.progress<t.cost) {
         t.unlockedWeek=null;
         t.restudy=true;
         t.method=null;
-        t.cost=rate(t.baseCost,t.restudyPermille);
+        t.cost=rate(t.baseCost,get(t.restudyPermille,'missingStudyBasis'));
       }
       emit(events,'techDisrupted',{operationId:d.operationId,victimId:t.factionId,nodeId,lostProgress,pausedUntil:t.pausedUntil});
     }
@@ -436,10 +459,13 @@ function advanceTech(s:EconomyState,ctx:Context,events:Notice[]) {
   for (const t of orderedTech(s)) {
     if (!t.method || t.unlockedWeek!==null || week<t.pausedUntil) continue;
     if (t.method!=='trade') t.progress=Math.min(t.cost,integer(t.progress+t.studyPerWeek));
-    const ready=t.method==='original' || week>=t.sourceWeekIndex+t.minLagWeeks;
+    const ready=t.method==='original' || week>=t.sourceWeekIndex+get(t.minLagWeeks,'missingStudyBasis');
     const unlocked=ready && t.progress>=t.cost && t.requires.every(id=>node(s,t.factionId,id)!.unlockedWeek!==null);
     if (unlocked) t.unlockedWeek=week;
     emit(events,'techAdvanced',{factionId:t.factionId,nodeId:t.nodeId,progress:t.progress,unlocked});
+    if(unlocked&&s.works)for(const seat of ctx.world.seats.filter(a=>a.factionId===t.factionId&&a.role==='ruler').sort((a,b)=>compare(a.id,b.id))){
+      emit(events,'craftLearned',{seatId:seat.id,factionId:t.factionId,nodeId:t.nodeId});
+    }
   }
 }
 
@@ -585,6 +611,88 @@ export function reservedGold(state:unknown,cityId:string) {
 function requireCity(s:EconomyState,ctx:Context,seat:Seat,id:string) {
   check(allowed(ctx.world,seat,id) && (ctx.phase==='W0' || s.grants.some(g=>g.cityId===id && g.seatId===seat.id)),'outOfScope');
 }
+// Keep the historical checks separate from legacy scripts' implicit ruler.
+type WorksInputs=DomainInputs & {worksAccess?:(seatId:string,cityId:string,unitId?:string)=>boolean};
+function worksSeat(w:Frame,seat:Seat) {
+  return !!seat.characterId && seat.weeklyActionLimit>0 && seat.factionId!=='neutral' &&
+    (seat.role==='ruler' || seat.role==='governor') && w.seats.some(a=>a.id===seat.id && a.role===seat.role &&
+      a.characterId===seat.characterId && a.cityId===seat.cityId && a.factionId===seat.factionId && a.weeklyActionLimit>0);
+}
+function researchView(s:EconomyState,seat:Seat,w:Frame,inputs?:WorksInputs) {
+  const tech=s.tech.filter(t=>t.factionId===seat.factionId);
+  if (!s.works) return {tech:ruler(seat) ? tech : []};
+  // project supplies the current authenticated Seat. The display slice need not
+  // expose the global seat list; a richer input must still match its binding.
+  const binding=Object.hasOwn(w,'seats') ? w : {...w,seats:[seat]};
+  if (!tech.length || !worksSeat(binding,seat)) return {tech:[]};
+  const sites=new Set(w.cities.filter(c=>worksCity(s,w,seat,inputs,c.id)).map(c=>c.id));
+  if (!sites.size) return {tech:[]};
+  const works=worksView(s.works,tech,id=>w.units.some(u=>u.id===id && u.ownerId===seat.factionId &&
+    u.troopCount>0 && sites.has(u.cityId) && worksCity(s,w,seat,inputs,u.cityId,id)));
+  return {tech:ruler(seat) ? structuredClone(tech) : [],works};
+}
+function worksCity(s:EconomyState,w:Frame,seat:Seat,inputs:WorksInputs|undefined,cityId:string,unitId?:string,frozen=true) {
+  return allowed(w,seat,cityId) && !inputs?.accessPending?.(cityId) &&
+    (!frozen || s.grants.some(g=>g.seatId===seat.id && g.cityId===cityId)) &&
+    (!inputs?.worksAccess || inputs.worksAccess(seat.id,cityId,unitId));
+}
+function garrison(s:EconomyState,ctx:Context,seat:Seat,unitId:string,cityId?:string) {
+  const w=ctx.world;
+  const u=get(w.units.find(u=>u.id===unitId && u.ownerId===seat.factionId),'outOfScope');
+  check((cityId===undefined || cityId===u.cityId) && worksCity(s,w,seat,ctx.states,u.cityId,u.id,false),'outOfScope');
+  check(!ctx.lockedIds.includes(u.id),'unitLocked');
+  check(u.troopCount>0 && u.morale>0,'armyNotReady');
+  const roster=get(w.rosters.find(r=>r.unitId===u.id),'armyNotReady');
+  try { verifyRoster(u,roster); } catch { throw new Rejection('armyNotReady'); }
+  return u;
+}
+function onRoute(works:EraWorks,w:Frame,cityId:string,gear:EraGear) {
+  return gear.cities.includes(cityId) && works.roads.some(({from,to,kind})=>kind===gear.terrain &&
+    (from===cityId || to===cityId) && w.roads.some(r=>r.open &&
+      ((r.from===from && r.to===to) || (r.from===to && r.to===from))));
+}
+function arm(s:EconomyState,ctx:Context,seat:Seat,o:Action,events:Notice[]) {
+  const works=get(s.works,'eraDisabled'),w=ctx.world;
+  check(worksSeat(w,seat) && o.weekIndex===ctx.weekIndex,'outOfScope');
+  const {unitId,cityId,gearId,targetUnitId}=o.args;
+  check(typeof unitId==='string','outOfScope');
+  const {factionId,id:seatId}=seat;
+  if (o.action==='transferFleet') {
+    check(typeof targetUnitId==='string' && unitId!==targetUnitId && Object.keys(o.args).length===2,'invalidTransfer');
+    const from=garrison(s,ctx,seat,unitId);
+    garrison(s,ctx,seat,targetUnitId,from.cityId);
+    const fleet=get(eraEquipment(s,unitId).fleet,'missingFleet');
+    const row=get(works.equipped.find(r=>r.unitId===unitId && r.gearId===fleet.id && r.factionId===factionId),'missingFleet');
+    check(!eraEquipment(s,targetUnitId).fleet,'alreadyEquipped');
+    row.unitId=targetUnitId;
+    emit(events,'fleetTransferred',{seatId,intentId:o.intentId,unitId,targetUnitId,cityId:from.cityId,gearId:row.gearId,issueId:row.issueId});
+    return 0;
+  }
+  check(typeof cityId==='string' && typeof gearId==='string' && Object.keys(o.args).length===3,'invalidEraGear');
+  garrison(s,ctx,seat,unitId,cityId);
+  const gear=get(works.gear.find(g=>g.id===gearId),'invalidEraGear');
+  check(!eraEquipment(s,unitId)[gear.kind],'alreadyEquipped');
+  check(!ctx.besiegedIds.includes(cityId) && canTrain(s,city(w,cityId),factionId,1,gear.node) &&
+    onRoute(works,w,cityId,gear),'siteUnavailable');
+  const issueId=canonical([seatId,o.intentId]);
+  move(s,w,cityKey(cityId),null,'gold',gear.gold);
+  works.equipped.push({unitId,gearId,factionId,issueId});
+  emit(events,'gearEquipped',{seatId,intentId:o.intentId,issueId,cityId,unitId,gearId,paid:gear.gold});
+  return -gear.gold;
+}
+function settleEquipment(works:EraWorks,w:Frame,events:Notice[]) {
+  const issues=new Set<string>(),slots=new Set<string>();
+  works.equipped=works.equipped.filter(row=>{
+    const {issueId,unitId,gearId,factionId}=row;
+    const gear=get(works.gear.find(g=>g.id===gearId),'invalidEraGear');
+    const slot=canonical([unitId,gear.kind]);
+    check(!issues.has(issueId) && !slots.has(slot),'invalidEraEquipment');
+    issues.add(issueId); slots.add(slot);
+    if (w.units.some(u=>u.id===unitId && u.ownerId===factionId && u.troopCount>0)) return true;
+    emit(events,'gearLost',{issueId,unitId,gearId,factionId});
+    return false;
+  });
+}
 function act(s:EconomyState,ctx:Context,o:Action,events:Notice[],month:number):number {
   const {actor:seat,world:w}=ctx;
   check(seat && seat.id===o.seatId && o.domain==='economy' && Object.hasOwn(specs,o.action) &&
@@ -694,9 +802,16 @@ function act(s:EconomyState,ctx:Context,o:Action,events:Notice[],month:number):n
       recover(s,w,c,a.amount as number,events,intentId);
       break;
     }
+    case 'equip':
+    case 'transferFleet': return arm(s,ctx,seat,o,events);
     case 'techNode':
     case 'study': {
       check(ruler(seat),'outOfScope');
+      if (s.works) {
+        check(o.action!=='techNode','eraTechLocked');
+        check(worksSeat(w,seat) && w.cities.some(c=>worksCity(s,w,seat,ctx.states,c.id)),'outOfScope');
+        check(o.weekIndex===ctx.weekIndex && ctx.weekIndex%4===0,'orderNotEffective');
+      }
       if (o.action==='techNode') configure(s,ctx,factionId,a);
       else study(s,ctx,factionId,a);
       emit(events,o.action==='study' ? 'studyOrdered' : 'techConfigured',{factionId,nodeId:a.nodeId});
@@ -744,7 +859,10 @@ function heartbeat(s:EconomyState,ctx:Context,month:number,events:Notice[]) {
       }
       break;
     }
-    case 'W5': advanceTech(s,ctx,events); break;
+    case 'W5':
+      advanceTech(s,ctx,events);
+      if (s.works) settleEquipment(s.works,w,events);
+      break;
     case 'C1':
       for (const e of ctx.events) if (e.kind==='controlSettled' && e.ledger==='authority') {
         const {cityId,legalOwnerId}=e.data as {cityId:string;legalOwnerId:string};
@@ -802,7 +920,7 @@ export const economy:Domain<EconomyState>={
       charges:s.charges.filter(q=>visible(q.walletId)),loans:s.loans.filter(l=>visible(l.walletId)),
       claims:s.claims.filter(c=>c.seatId===seat.id).map(({caseId,assetId,illicit,paid,ruling})=>
         ({caseId,assetId,illicit,paid,due:(ruling?.total ?? rate(illicit,500))-paid})),
-      tech:ruler(seat) ? s.tech.filter(t=>t.factionId===seat.factionId) : [],
+      ...researchView(s,seat,w,inputs),
     };
   },
 };

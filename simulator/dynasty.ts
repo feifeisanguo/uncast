@@ -8,6 +8,9 @@ import { loadRuleset } from './loader.ts';
 import { digest } from './cli.ts';
 import { chronicle } from './chronicle.ts';
 import { desk, type Catalog } from './dynasty/orders.ts';
+import { currentNames, historyReport } from './dynasty/history.ts';
+import { mentorReport } from './dynasty/mentorship.ts';
+import { worksReport } from './dynasty/works.ts';
 import { finished, report } from './dynasty/report.ts';
 
 const prompts={M2:'月初 · 调方针、募兵或提议停战。锁令后再下首周军令。',M3:'月令已封，等待揭示。',W0:'周令 · 选择军队出征，或整军调粮。留出行动点可手动指挥。',W4:'战术 · 手令优先，无手令沿用有效方针，否则维持。',C5:'季末 · 选择本人的命途，封账后生效。'};
@@ -18,8 +21,9 @@ const phases={M2:'month',M3:'waiting',W0:'week',W4:'battle',C5:'choice'} as cons
 export async function loadDynasty(root:string,preset='yellow'){
   const rules=await loadRuleset(root,preset,digest);
   const {atlas,units}=chronicle(rules,[]);
-  const catalog:Catalog={atlas,names:new Map(units.map(x=>[x.id,x.name])),gameplay:rules.gameplay!};
-  return {atlas,people:registerOf(rules),start(seats:string[],multiplayer:boolean,now:number){
+  const catalog:Catalog={atlas,...(rules.era?{deadline:rules.era.months}:{}),names:new Map(units.map(x=>[x.id,x.name])),gameplay:rules.gameplay!};
+  const people=registerOf(rules);
+  return {atlas,people:rules.era?[]:people,start(seats:string[],multiplayer:boolean,now:number){
     const players=[...seats].sort(compare);
     const {script}=chronicle(rules,players);
     const room=Room.create(script,rules,digest,multiplayer?now:0);
@@ -48,11 +52,13 @@ export async function loadDynasty(root:string,preset='yellow'){
       const {window:w,status,seq}=room.current(seat),b=room.briefing(seat);
       ended=finished(b);
       const paused=status==='paused';
-      const active=!ended&&!paused&&w&&!w.locked&&w.phase!=='M3'?desk(b,catalog,w):null;
+      const local=rules.era?{...catalog,names:currentNames(b,people,catalog.names)}:catalog;
+      const active=!ended&&!paused&&w&&!w.locked&&w.phase!=='M3'?desk(b,local,w):null;
       const phase=ended?'end':paused?'paused':!w||w.locked?'waiting':phases[w.phase];
       const prompt=ended?'战局已封。':paused?'权威结算暂停，保留上一提交。':phase==='waiting'?'等待其他席位，不必重复锁令。':
         `${prompts[w!.phase]}${w?.phase==='W4'?` 第 ${w.sideWave} 方次 · 可用 ${w.slots?.[0]?.remaining??0} 点`:''}`;
-      const front:Front={...report(b,catalog),...(phase==='battle'?{battles:active!.battles}:{}),phase,prompt,week:b.view.weekIndex-Number(w?.phase==='C5'),seq,
+      const history=historyReport(b,people),mentoring=mentorReport(b);
+      const front:Front={...report(b,local,history.history,mentoring.mentorship),...history,...worksReport(b),...mentoring,...(phase==='battle'?{battles:active!.battles}:{}),phase,prompt,week:b.view.weekIndex-Number(w?.phase==='C5'),seq,
         window:w?.windowId??`wait.${seq}`,locked:!active,limit:active?.limit??0,choices:active?.choices??[],
         seconds:w&&multiplayer&&!ended&&!paused?Math.max(0,Math.ceil((w.deadline-at)/1000)):0};
       return {front,active,w,at};

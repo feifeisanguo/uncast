@@ -180,6 +180,16 @@ function privateReading(key:string,d:RecordData,seat:Seat,scope:Scope,phase:Seal
       if(key==='authority:rejected')receipt.reason=oneOf(d.reason,['NO_WAL','ID_CONFLICT','quotaShort','outOfScope','approvalMissing'])?d.reason:'NOT_AUTHORIZED';
       return receipt;
     }
+    case 'material:craftLearned':
+      if(phase==='W6'&&seat.role==='ruler'&&d.factionId===seat.factionId&&typeof d.nodeId==='string')return {nodeId:d.nodeId};
+      return;
+    case 'material:gearEquipped':case 'material:fleetTransferred': {
+      if(phase!=='W6'||typeof d.unitId!=='string'||!scope.units.has(d.unitId)||
+         typeof d.cityId!=='string'||!scope.cities.has(d.cityId)||typeof d.gearId!=='string')return;
+      const ref={cityId:d.cityId,unitId:d.unitId,gearId:d.gearId};
+      if(key==='material:gearEquipped')return count(d.paid)?{...ref,paid:d.paid}:undefined;
+      return typeof d.targetUnitId==='string'&&scope.units.has(d.targetUnitId)?{...ref,targetUnitId:d.targetUnitId}:undefined;
+    }
     case 'authority:weekBudgetOpened':return readings(d,['weeklyActionLimit','weeklyActionsLeft']);
     case 'authority:planAdmission':return readings(d,['active','limit']);
     case 'authority:tacticalRedirected':return readings(d,['tacticalReserve']);

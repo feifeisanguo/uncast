@@ -1,0 +1,34 @@
+{
+  "months": 360,
+  "nodes": [
+    {"id":"boat1","name":"轻舟操桨","chain":"造船","requires":null,"cost":100,"rate":25},
+    {"id":"boat2","name":"蒙皮护舷","chain":"造船","requires":"boat1","cost":150,"rate":25},
+    {"id":"boat3","name":"层楼架弩","chain":"造船","requires":"boat2","cost":200,"rate":25},
+    {"id":"hill1","name":"负粮越岭","chain":"山战","requires":null,"cost":100,"rate":25},
+    {"id":"hill2","name":"编索渡谷","chain":"山战","requires":"hill1","cost":150,"rate":25},
+    {"id":"hill3","name":"飞军穿林","chain":"山战","requires":"hill2","cost":200,"rate":25},
+    {"id":"horse1","name":"牧养战马","chain":"骑射","requires":null,"cost":100,"rate":25},
+    {"id":"horse2","name":"驰马引弓","chain":"骑射","requires":"horse1","cost":150,"rate":25},
+    {"id":"horse3","name":"突骑合围","chain":"骑射","requires":"horse2","cost":200,"rate":25},
+    {"id":"bow1","name":"选材制臂","chain":"强弩","requires":null,"cost":100,"rate":25},
+    {"id":"bow2","name":"铸造弩机","chain":"强弩","requires":"bow1","cost":150,"rate":25},
+    {"id":"bow3","name":"连发齐射","chain":"强弩","requires":"bow2","cost":200,"rate":25},
+    {"id":"ford1","name":"探浅标津","chain":"抢渡","requires":null,"cost":100,"rate":25},
+    {"id":"ford2","name":"结筏架桥","chain":"抢渡","requires":"ford1","cost":150,"rate":25},
+    {"id":"ford3","name":"持盾先登","chain":"抢渡","requires":"ford2","cost":200,"rate":25},
+    {"id":"armor1","name":"锻铁成札","chain":"重甲","requires":null,"cost":100,"rate":25},
+    {"id":"armor2","name":"联札披甲","chain":"重甲","requires":"armor1","cost":150,"rate":25},
+    {"id":"armor3","name":"列阵破坚","chain":"重甲","requires":"armor2","cost":200,"rate":25}
+  ],
+  "gear": [
+    {"id":"skiff","name":"走舸","node":"boat1","kind":"fleet","terrain":"water","cities":["c14","c15","c17","c19","c20","c43","c44","c46","c51","c53","c60"],"gold":180,"training":4},
+    {"id":"mengchong","name":"蒙冲","node":"boat2","kind":"fleet","terrain":"water","cities":["c14","c19","c20","c43","c44","c46","c52","c53","c54"],"gold":360,"training":9},
+    {"id":"towerShip","name":"楼船","node":"boat3","kind":"fleet","terrain":"water","cities":["c36","c44","c46","c51","c53"],"gold":600,"training":15},
+    {"id":"hillGuard","name":"山卒","node":"hill1","kind":"special","terrain":"pass","cities":["c6","c8","c10","c21","c28","c32","c37","c38","c39","c40","c41","c60"],"gold":160,"training":4},
+    {"id":"wudang","name":"无当飞军","node":"hill3","kind":"special","terrain":"pass","cities":["c37","c38","c39","c40"],"gold":480,"training":13},
+    {"id":"youzhou","name":"幽州突骑","node":"horse3","kind":"special","terrain":"land","cities":["c2","c3"],"gold":500,"training":14},
+    {"id":"yuanrong","name":"元戎弩兵","node":"bow3","kind":"special","terrain":"pass","cities":["c32","c34","c35"],"gold":420,"training":12},
+    {"id":"xiandeng","name":"先登死士","node":"ford3","kind":"special","terrain":"ford","cities":["c7","c8","c17"],"gold":400,"training":11},
+    {"id":"xianzhen","name":"陷阵营","node":"armor3","kind":"special","terrain":"land","cities":["c9","c10"],"gold":520,"training":15}
+  ]
+}

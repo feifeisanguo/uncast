@@ -13,17 +13,21 @@ export interface CityIntel extends Province {
 export interface Force {id:string; city:string; name:string; troops:number; morale:number; type:string; wounded:number; routed:number; dead:number; status:string}
 export interface Choice {
   id:string; group:string; name:string; hint:string; city?:string; target?:string; unit?:string; min?:number; max?:number; step?:number; amount?:number;
+  recipient?:string; teacher?:string; nominee?:string;
   // Ordered city IDs including both endpoints. Base route cost, not a unit's speed-adjusted ETA.
   itinerary?:{cities:string[]; weeks:number};
 }
 export interface PickOrder {id:string; amount?:number}
 export interface Engagement {unit:string; opponent:string; strengthBand?:number; target?:string; command:number; attack?:string}
 export interface Front {
+  works?:import('./works.ts').WorksView;
+  mentorship?:import('./mentorship.ts').MentorshipView;
+  history?:import('./history.ts').HistoryView;
   battles?:Engagement[];
   week:number; seq:number; window:string; phase:'month'|'week'|'battle'|'choice'|'waiting'|'end'|'paused';
   locked:boolean; seconds:number; limit:number; prompt:string; cities:CityIntel[]; units:Force[]; choices:Choice[];
   reports:{week:number; category:string; text:string}[]; objective:string; outcome:string;
 }
-export interface Table {code:string; host:boolean; seat:string; multiplayer:boolean; players:{seat:string; name:string}[]; atlas:Gazette; game:Front|null}
-export type CampaignRequest = {op:'catalog'|'register'} | {op:'create'; seat:string; name:string; multiplayer:boolean} | {op:'join'; code:string; seat:string; name:string} | {op:'peek'; code:string} | {op:'view'|'start'} | {op:'lock'; window:string; orders:PickOrder[]};
+export interface Table {historical?:true;code:string; host:boolean; seat:string; multiplayer:boolean; players:{seat:string; name:string}[]; atlas:Gazette; game:Front|null}
+export type CampaignRequest = {op:'catalog'|'register'} | {op:'create'; seat:string; name:string; multiplayer:boolean; historical?:true} | {op:'join'; code:string; seat:string; name:string} | {op:'peek'; code:string} | {op:'view'|'start'} | {op:'lock'; window:string; orders:PickOrder[]};
 export interface CampaignResponse { people?:import('./person.ts').Person[]; atlas?:Gazette; seats?:string[]; table?:Table; error?:string }

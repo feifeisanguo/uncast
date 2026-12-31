@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import HistoryBook from './HistoryBook.vue';
 import { clockLabel, dateLabel, stages } from './orders.ts';
 import HeroBook from '../HeroBook.vue';
 import type { Person } from '../person.ts';
@@ -18,7 +19,17 @@ const help = ref<HTMLDialogElement>();
 let timer: number, poll: number;
 onMounted(() => {
   void ui.restore();
-  void postCampaign({op:'register'}).then(r=>{ people.value=r.people??[]; }).catch(()=>{ error.value='人物志加载失败，重新进入剧本可重试。'; });
+  // The reference register contains future dates. Never preload it in a historical game.
+  watch(()=>table.value?.code,async (code,_,onCleanup)=>{
+    people.value=[];
+    if(!code||table.value?.historical)return;
+    let active=true;
+    onCleanup(()=>{active=false;});
+    try {
+      const r=await postCampaign({op:'register'});
+      if(active)people.value=r.people??[];
+    } catch { if(active)error.value='人物志加载失败，重新进入剧本可重试。'; }
+  },{immediate:true});
   timer = window.setInterval(() => ui.tick(), 500);
   poll = window.setInterval(() => { if (table.value) void ui.refresh(true); }, 2500);
 });
@@ -33,7 +44,7 @@ function leave(menu: boolean) {
 <template>
   <section class="dynasty" :class="{ playing: game }" aria-label="黄巾之乱 · 六十城">
     <header class="court">
-      <h1><span aria-hidden="true">漢</span> {{ game ? faction?.leader : '黄巾之乱' }}</h1>
+      <h1><span aria-hidden="true">漢</span> {{ game ? game.history?.ruler ?? faction?.leader : '黄巾之乱' }}</h1>
       <div v-if="game && table" class="calendar">
         <strong>{{ dateLabel(table.atlas, game.week) }}</strong>
         <span>{{ faction?.name }} · {{ stages[game.phase] }}</span>
@@ -42,7 +53,8 @@ function leave(menu: boolean) {
       </div>
       <span v-else>六十城 · {{ table ? '候战' : '择席' }}</span>
       <nav>
-        <HeroBook v-if="people.length" :year="year" :people="people"/>
+        <HistoryBook v-if="game?.history" :history="game.history"/>
+        <HeroBook v-else-if="!table?.historical && people.length" :year="year" :people="people"/>
         <button @click="help?.showModal()">指引</button>
         <button v-if="table" :disabled="busy" @click="leave(false)">大厅</button>
         <button v-if="!standalone" data-action="menu" :disabled="busy" @click="leave(true)">主菜单</button>
@@ -55,6 +67,7 @@ function leave(menu: boolean) {
       <h2>初入乱世</h2>
       <p>一 · 选择势力。单机即刻开始，联机由房主开局。再次进入会尝试恢复本浏览器的席位。</p>
       <p v-if="game">{{ game.objective }}<br/>{{game.prompt}}</p>
+      <p v-if="game?.history">历史长局 · 月令到「工艺」选一项研究。解锁后在合适城池造舰、编练。周令到驻军「地方推举」更换主将；两将同城后可在「师承与培养」授业。人物志只显示已登场者，死因标注为演义。</p>
       <p>二 · 用沙盘工具切换势力、行政、军控与补给，按路类筛选。拖动平移，滚轮或双指缩放，点百分比看全图。粗线为多路共段，分岔不是城池。城域和远海岛礁仅为示意。</p>
       <p>三 · 点城看城情，点部队选出征目标。点命令即可选中，再点取消，改选同队命令直接替换。点卷轴右上角收起，点右侧书签展开。</p>
       <p>四 · 运粮、移驻和增援可点「沿图查看」，不自动下令。路径成本不等于抵达日期。周令可同时设战术方针和出征；临阵手令优先，无手令沿用有效方针，否则维持。核对后锁定，不可改令。</p>

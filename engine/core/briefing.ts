@@ -4,6 +4,8 @@ import { rest } from '../rules/recovery.ts';
 import { train } from '../rules/service.ts';
 import { reserveMusters } from '../rules/muster.ts';
 import { compare } from './canonical.ts';
+import { officerArts } from '../rules/mentorship.ts';
+import type { LifeState } from '../rules/life.ts';
 
 // A host-side read model, not a network response. Use the same W6/C6 head and
 // border contact grant as the AI. In particular, do not expose enemy unit rows,
@@ -34,7 +36,10 @@ export function briefing(session:Session, seatId:string) {
     const canTrain=connected?train(u,roster,city!,city!.gold):null;
     const canRest=connected?rest(u,city!.gold):null;
     const wounded=roster.cohorts.filter(c=>c.status==='wounded').reduce((sum,c)=>sum+c.troopCount,0);
-    return {unit:u,type:roster.troopType,dead:roster.dead,wounded,active,locked,
+    const life=s.domains.life as LifeState|undefined;
+    const posting=life?.era?.commanders.find(p=>p.unitId===u.id)?.personId;
+    const arts=posting&&life?.mentorship?officerArts(life.mentorship,posting,roster.troopType):undefined;
+    return {unit:u,type:roster.troopType,dead:roster.dead,wounded,active,locked,...(arts?{arts}:{}),
       assault:target?{cityId:target,round:siege!.round}:null,
       care:!!connected&&observed.recoverableUnitIds.includes(u.id),
       train:canTrain?.paid,rest:canRest?.paid};

@@ -20,7 +20,9 @@ const units = computed(() => props.game.units.filter(u => u.city === props.city.
   const targets = [...new Set([...marches.filter(c=>c.group==='出征'),...marches].map(c => c.target!))];
   const selected = marches.find(c => props.ui?.draft.value.some(o => o.id === c.id));
   const target = destinations.get(u.id) ?? selected?.target ?? targets[0];
-  return { u, duties, standing, targets, target, actions:marches.filter(c => c.target === target) };
+  const works=props.game.works;
+  const gear=works?.equipped.filter(e=>e.unitId===u.id).map(e=>works.gear.find(g=>g.id===e.gearId)?.name).filter(Boolean).join(' · ');
+  return { u, gear, duties, standing, targets, target, actions:marches.filter(c => c.target === target) };
 }));
 </script>
 <template>
@@ -44,13 +46,18 @@ const units = computed(() => props.game.units.filter(u => u.city === props.city.
     </details>
     <h3>驻军 <small>点部队查看全部操作</small></h3>
     <p v-if="!units.length">没有可见部队</p>
-    <section v-for="{u,duties,standing,targets,target,actions} in units" :key="u.id" class="unit">
+    <section v-for="{u,gear,duties,standing,targets,target,actions} in units" :key="u.id" class="unit">
       <button type="button" class="troop" @click="emit('unit',u.id)">
         <strong>{{ u.name }} · {{ u.type }}</strong>　{{ u.status }} →<br/>
+        <template v-if="gear">军备 · {{ gear }}<br/></template>
         兵力 {{ u.troops }}　士气 {{ u.morale }}<br/>
         <small>伤 {{ u.wounded }}　溃 {{ u.routed }}　亡 {{ u.dead }}</small>
       </button>
       <div v-if="ui && duties.length" class="quick"><OrderList compact :ui="ui" :game="game" :choices="duties"/></div>
+      <details v-if="ui && local.some(c=>c.group==='任将' && c.unit===u.id)" class="nominees">
+        <summary>地方推举 <small>更换本部主将，不转让主公席位</small></summary>
+        <OrderList compact :ui="ui" :game="game" :choices="local.filter(c=>c.group==='任将' && c.unit===u.id)"/>
+      </details>
       <details v-if="ui && standing.length" class="standing">
         <summary>战术方针 <small>可与出征同时下达</small></summary>
         <OrderList compact :ui="ui" :game="game" :choices="standing"/>

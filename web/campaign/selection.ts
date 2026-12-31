@@ -5,7 +5,7 @@ export function useSelection(front: () => Front, seat: string, capital = '') {
   const cityId = ref(front().cities.some(c=>c.id===capital && c.owner===seat) ? capital : '');
   const unitId = ref('');
   const target = ref('');
-  const tab = ref<'城池' | '军令' | '战报'>('城池');
+  const tab = ref<'城池' | '军令' | '战报' | '工艺'>('城池');
   const group = ref('');
   const city = computed(() => front().cities.find(c => c.id === cityId.value));
   const unit = computed(() => front().units.find(u => u.id === unitId.value));

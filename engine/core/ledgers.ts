@@ -122,7 +122,11 @@ window('information', ['C3'], 'responsibilityApplied', 'credibilityClosed');
 window('information', ['C4'], 'responsibilityDeferred', 'casePublished');
 window('relationship', ['M1'], 'treatyDrafted');
 window('relationship', ['M4'], 'agreementUnmatched', 'agreementMatched');
-window('material', ['W0'], 'paymentPosted');
+window('material', ['W0'], 'paymentPosted','gearEquipped','fleetTransferred');
+window('material', ['W5'], 'gearLost','craftLearned');
+window('authority', ['W0'], 'generalAppointed');
+window('relationship', ['W0'], 'mentorshipStarted');
+window('relationship', ['W5'], 'mentorshipCompleted','mentorshipInterrupted');
 window('material', ['C2'], 'personsMoved');
 window('authority', ['M0'], 'poolsOpened');
 window('authority', ['W0'], 'rewardOrdered', 'pacificationOrdered', 'officerArrived');
@@ -188,7 +192,9 @@ export function validateLedgers(world: Frame & { domains?: Record<string, unknow
       check(seat, 'INVALID_LEDGER_ID');
       once('order', seatId, order);
       if ((d.domain === 'politics' && (d.action === 'reward' || d.action === 'pacify')) ||
-          (d.domain === 'economy' && d.action === 'pay') || (d.domain === 'intel' && d.action === 'inquire'))
+          (d.domain === 'economy' && ['pay','equip','transferFleet'].includes(String(d.action))) ||
+          (d.domain === 'life' && (d.action === 'mentor'||d.action === 'appointGeneral')) ||
+          (d.domain === 'intel' && d.action === 'inquire'))
         accepted.add(canonical([d.domain, d.action, seatId, order]));
       const spec = d.domain === undefined && d.action === undefined ? { phase: 'W0', wal: 1 } :
         signature({ domain: id(d.domain), action: id(d.action) });
@@ -222,7 +228,7 @@ export function validateLedgers(world: Frame & { domains?: Record<string, unknow
     const d = record(e.data);
     if (d.cityId !== undefined) check(cities.has(id(d.cityId)), 'INVALID_LEDGER_ID');
     if (d.seatId !== undefined) check(seats.has(id(d.seatId)), 'INVALID_LEDGER_ID');
-    if (d.unitId !== undefined) check(units.has(id(d.unitId)), 'INVALID_LEDGER_ID');
+    if (d.unitId !== undefined && kind !== 'gearLost') check(units.has(id(d.unitId)), 'INVALID_LEDGER_ID');
     switch (kind) {
       case 'dispatched': case 'delivered':
         check(cities.has(id(d.fromCityId)) && cities.has(id(d.toCityId)) && d.fromCityId !== d.toCityId, 'INVALID_LEDGER_ID');
@@ -298,6 +304,29 @@ export function validateLedgers(world: Frame & { domains?: Record<string, unknow
         once(kind, id(d.flowId)); amount(d.persons, Number.MAX_SAFE_INTEGER, 1);
         check(cities.has(id(d.fromCityId)) && cities.has(id(d.toCityId)) && d.fromCityId !== d.toCityId, 'INVALID_LEDGER_ID');
         break;
+      case 'gearEquipped':case 'fleetTransferred':case 'gearLost': {
+        check(e.source===undefined||e.source==='economy','INVALID_LEDGER_OWNER');
+        check(units.has(id(d.unitId)) || kind==='gearLost','INVALID_LEDGER_ID');
+        id(d.gearId);id(d.issueId);
+        if(kind==='gearLost'){once(kind,id(d.issueId));break;}
+        link('economy',kind==='gearEquipped'?'equip':'transferFleet',d.seatId,d.intentId);
+        if(kind==='gearEquipped'){
+          check(d.issueId===canonical([d.seatId,d.intentId]),'INVALID_LEDGER_ID');
+          amount(d.paid,Number.MAX_SAFE_INTEGER,1);
+        }else check(d.targetUnitId!==d.unitId&&units.has(id(d.targetUnitId)),'INVALID_LEDGER_ID');
+        break;
+      }
+      case 'generalAppointed':case 'mentorshipStarted': {
+        check(e.source===undefined||e.source==='life','INVALID_LEDGER_OWNER');
+        link('life',kind==='generalAppointed'?'appointGeneral':'mentor',d.seatId,d.intentId);
+        if(kind==='generalAppointed'){
+          once(kind,id(d.unitId));once('officer',id(d.personId));
+        }else{
+          check(units.has(id(d.teacherUnitId))&&units.has(id(d.studentUnitId)),'INVALID_LEDGER_ID');
+          once(kind,id(d.teacherId));once(kind,id(d.studentId));
+        }
+        break;
+      }
       case 'paymentPosted': {
         check(e.source === undefined || e.source === 'economy', 'INVALID_LEDGER_OWNER');
         const charge = id(d.chargeId), price = amount(d.amount), paid = amount(d.paid, price, 1);

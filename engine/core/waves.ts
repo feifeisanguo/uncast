@@ -1,4 +1,4 @@
-import type {Intent} from '../../protocol/model.ts';
+import type {Intent,Unit} from '../../protocol/model.ts';
 import type {CompiledRuleset,Digest} from '../../protocol/plugin.ts';
 import type {Action} from '../../protocol/domain.ts';
 import {canonical,compare} from './canonical.ts';
@@ -17,6 +17,8 @@ import {components,panel} from '../rules/formation.ts';
 import {creditBatches,formationDamage,zeroCarry} from '../rules/roster.ts';
 import {pursueExit} from '../rules/pursuit.ts';
 import {previewHunger} from '../rules/hunger.ts';
+import {eraEquipment} from '../rules/economy.ts';
+import {eraSide,eraStrength} from '../rules/era-combat.ts';
 
 // Match the room's slot owner before testing controller: an idle human is
 // not an invitation for a second, equally authorized AI to take over.
@@ -89,6 +91,15 @@ function bindWave(c:Candidate,digest:Digest,wave:1|2,active:AcceptedAttack[]){
 function liveBattle(s:Snapshot,a:AcceptedAttack){
   return [a.attackerUnitId,a.targetUnitId].every(id=>s.units.some(u=>u.id===id&&u.troopCount&&u.morale));
 }
+// Classify an already-authorized duel only. Road labels never grant passage;
+// a coordinated force cannot share its lead's equipment across automatic slots.
+function duelStrength(c:Candidate,a:Unit,d:Unit){
+  const road=c.eraRoads?.find(([x,y])=>x===a.cityId&&y===d.cityId||x===d.cityId&&y===a.cityId)?.[2];
+  if(!road)return;
+  const strength=(u:Unit)=>eraStrength(road,eraEquipment(c.state.domains.economy,u.id));
+  const attacker=strength(a),defender=strength(d);
+  if(attacker!==defender)return {attacker,defender};
+}
 function openingWave(c:Candidate,digest:Digest,evaluation:'forward'|'reverse'){
   const s=c.state,k=c.coefficients;
   bindWave(c,digest,1,c.attacks.filter(a=>liveBattle(s,a)));
@@ -100,12 +111,18 @@ function openingWave(c:Candidate,digest:Digest,evaluation:'forward'|'reverse'){
     const border=borderOf(s,s.units[ai]!.cityId,s.units[di]!.cityId)!;
     const plan=wavePlan(s.domains.tactics,battleId),previous=s.encounters.find(e=>e.battleId===battleId);
     const support=attack.formationIds?.slice(1).map(id=>({unit:s.units.find(u=>u.id===id)!,roster:s.rosters.find(r=>r.unitId===id)!}));
-    const fight={...(support?{support}:{}),...(order?{order}:{}),terrain:border.terrain??'plain',distance:plan?.tactical.distance??border.distance??1,
-      ...(plan?{tactical:plan.tactical}:{}),battleId,attacker:s.units[ai]!,attackerRoster:s.rosters[ar]!,defender:s.units[di]!,defenderRoster:s.rosters[dr]!,
+    const attacker=s.units[ai]!,defender=s.units[di]!,distance=plan?.tactical.distance??border.distance??1;
+    const strength=c.eraRoads&&!support?.length?duelStrength(c,attacker,defender):undefined;
+    const tactical=strength?{distance,
+      attacker:eraSide(plan?.tactical.attacker??{},strength.attacker,strength.defender),
+      defender:eraSide(plan?.tactical.defender??{},strength.defender,strength.attacker),
+    }:plan?.tactical;
+    const fight={...(support?{support}:{}),...(order?{order}:{}),terrain:border.terrain??'plain',distance,
+      ...(tactical?{tactical}:{}),battleId,attacker,attackerRoster:s.rosters[ar]!,defender,defenderRoster:s.rosters[dr]!,
       coefficients:{baseDamagePermille:k.baseDamagePermille!,deadPermille:k.deadPermille!,woundedPermille:k.woundedPermille!}};
     const skip=plan?.withdraw&&(order!=='simultaneous'||plan.alsoWithdraw);
     const opening=skip?null:openRound(fight,previous??startEncounter(battleId,attackerUnitId,targetUnitId));
-    return {attack,ai,di,ar,dr,previous,fight,opening};
+    return {attack,ai,di,ar,dr,previous,fight,opening,strength};
   });
   // Expose only completed opening positions to the second reservation pass.
   for(const {opening,ai,di,ar,dr} of openings)if(opening?.reply){
@@ -162,7 +179,10 @@ export function resolveWaves(c:Candidate,rules:CompiledRuleset,digest:Digest,eva
   const results=openings.map(row=>{
     const plan=wavePlan(s.domains.tactics,row.attack.battleId);
     const second=row.attack.order==='defender'?'attacker':'defender';
-    const result=row.opening?.finish(plan?.tactical[second]);
+    // finish replaces the reply slot. Adapt the newly bound raw order, never the opening copy.
+    const side=plan?.tactical[second],strength=row.strength;
+    const result=row.opening?.finish(side&&strength?eraSide(side,strength[second],
+      strength[second==='attacker'?'defender':'attacker']):side);
     return {...row,plan,result};
   });
   for(const proposal of results.sort((a,b)=>compare(a.attack.battleId,b.attack.battleId))){

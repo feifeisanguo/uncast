@@ -27,6 +27,7 @@ export type DomainInputs=Readonly<{
   // economy
   tradeRight?:(a:string,b:string,week:number,openRoadIds:readonly string[],allowAlliance:boolean)=>string|undefined;
   accessPending?:(cityId:string)=>boolean;
+  worksAccess?:(seatId:string,cityId:string,unitId?:string)=>boolean;
   shipmentManifest?:readonly Readonly<{id:string;amount:number;fromCityId:string;toCityId:string}>[];
   // intel
   sharedBudget?:boolean;

@@ -8,6 +8,7 @@ const mode = ref<keyof typeof modes>('solo');
 const code = ref('');
 const name = ref('玩家');
 const seat = ref('');
+const historical = ref(true);
 const occupied = computed(() => mode.value !== 'join' ? [] : peeked.value?.code === code.value.trim() ? peeked.value.seats : undefined);
 const choices = computed(() => atlas.value?.factions.filter(f => f.playable !== false) ?? []);
 watch([choices, occupied], () => {
@@ -26,6 +27,7 @@ const capital = (id:string) => atlas.value?.cities.find(c => c.id === id)?.name 
       <p>一纸军令，牵动天下。</p>
     </div>
     <section v-if="table" class="hall">
+      <small>{{table.historical?'历史长局 · 三十年':'原版短局 · 三年'}}</small>
       <h2>诸侯会盟 · {{ table.host ? '房主' : '已入席' }}</h2>
       <p>将完整房间码交给同一服务器的玩家。点击可全选复制。</p>
       <textarea aria-label="房间码" rows="2" readonly :value="table.code" @focus="($event.target as HTMLTextAreaElement).select()" @click="($event.target as HTMLTextAreaElement).select()"/>
@@ -35,6 +37,13 @@ const capital = (id:string) => atlas.value?.cities.find(c => c.id === id)?.name 
     </section>
     <section v-else-if="atlas" class="hall">
       <div class="modes"><button v-for="(label,key) in modes" :key="key" :aria-pressed="mode === key" :disabled="busy" @click="mode = key">{{ label }}</button></div>
+      <label v-if="mode!=='join'">剧本规则
+        <select v-model="historical" :disabled="busy" aria-label="剧本规则">
+          <option :value="true">历史长局 · 三十年（试验）</option>
+          <option :value="false">原版短局 · 三年</option>
+        </select>
+      </label>
+      <small v-if="mode!=='join' && historical">按年登场与交接 · 六条工艺链 · 地域军备。连续两月法理占六成仍可提前胜出。</small>
       <label>称呼　<input v-model="name" maxlength="20" placeholder="1 至 20 字" :disabled="busy"/></label>
       <div v-if="mode === 'join'" class="invitation">
         <textarea v-model.trim="code" rows="2" autocapitalize="off" spellcheck="false" placeholder="粘贴完整房间码" aria-label="房间码" :disabled="busy"/>
@@ -47,7 +56,7 @@ const capital = (id:string) => atlas.value?.cities.find(c => c.id === id)?.name 
           <span>{{ f.leader }} · {{ capital(f.capital) }}</span><small>{{ f.brief }}</small>
         </button>
       </div>
-      <button class="primary" :disabled="busy || uncertain || !seat || !occupied || !name.trim() || name.trim().length > 20" @click="ui.enter(mode,seat,name,code)">{{ busy ? '正在同步…' : modes[mode] }}</button>
+      <button class="primary" :disabled="busy || uncertain || !seat || !occupied || !name.trim() || name.trim().length > 20" @click="ui.enter(mode,seat,name,code,historical)">{{ busy ? '正在同步…' : modes[mode] }}</button>
       <small>新开或加入将切换本浏览器的恢复席位。已有战局？</small>
       <button :disabled="busy" @click="ui.restore()">恢复本浏览器旧局</button>
     </section>

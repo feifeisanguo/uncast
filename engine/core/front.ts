@@ -4,6 +4,10 @@ import {compare,canonical} from './canonical.ts';
 import {canPass,blocksAttack} from '../rules/treaties.ts';
 import {warCommitments} from '../rules/war.ts';
 import {decide,plan,type Observation} from '../ai/decide.ts';
+import {eraOrders,type WorksView} from '../ai/era.ts';
+import {economy,type EconomyState} from '../rules/economy.ts';
+import type {Frame} from '../../protocol/domain.ts';
+import {domainFrame} from './slices.ts';
 import type {Control} from '../rules/conquest.ts';
 import {atPeace,canInvestigate,type CourtState} from '../rules/court.ts';
 import {startCare,type CareOrder} from '../rules/recovery.ts';
@@ -74,10 +78,34 @@ export function observe(s:Front,seat:Seat,incidentIds:readonly string[]):Observa
     roads:roadsFor(s,seat.factionId).filter(r=>sites.has(r.from)&&sites.has(r.to)),
     peaceFactionIds:[...new Set(contacts.map(x=>x.factionId))].filter(f=>atPeace(s.court,seat.factionId,f,s.weekIndex)||blocksAttack(s.domains.treaties,seat.factionId,f,s.weekIndex))};
 }
-export function gather(s:Front,commands:readonly Intent[],incidentIds:readonly string[],rate:number):Intent[]{
+// Only the economy display query can grant works. Omit unrelated policy rows:
+// quoting their defence modifiers requires a gameplay hook not held by gather.
+function planWorks(s:Front & Frame,view:Observation,drafts:Intent[]){
+  const {seat,cities,units}=view;
+  const state=s.domains.economy as EconomyState|undefined;
+  if(!state?.works||seat.controller!=='ai'||seat.role!=='ruler'||!seat.characterId||view.unavailable||!cities.length)return;
+  const frame=domainFrame(s,'economy','view');
+  if(!frame.seats||!frame.units)return;
+  const inputs={accessPending:(id:string)=>!!s.pendingAccess?.includes(id),
+    worksAccess:(id:string,cityId:string,unitId?:string)=>id===seat.id&&cities.some(c=>c.id===cityId)&&
+      (unitId===undefined||units.some(u=>u.id===unitId&&u.cityId===cityId))};
+  const {works,charges}=economy.view({...state,policies:[]},seat,frame,inputs) as {
+    works?:WorksView;charges:EconomyState['charges']};
+  if(!works)return;
+  // The public city balance is gross. Subtract only visible, outstanding
+  // reservations; never inspect the economy's private holds or receipts.
+  const available=cities.map(city=>({...city,gold:city.gold-charges.filter(q=>q.status==='reserved'&&
+    q.walletId==='city:'+city.id).reduce((sum,q)=>sum+q.amount,0)}));
+  const key=canonical(['era',seat.id,seat.characterId,seat.factionId]);
+  const last=s.aiMemory[key];
+  const extra=eraOrders({...view,cities:available},works,drafts,typeof last==='number'?last:undefined);
+  if(extra.some(i=>i.action==='equip'))s.aiMemory={...s.aiMemory,[key]:s.weekIndex};
+  drafts.push(...extra);
+}
+export function gather(s:Front & Frame,commands:readonly Intent[],incidentIds:readonly string[],rate:number):Intent[]{
   const orders=commands.filter(x=>x.weekIndex===s.weekIndex);
   // One local AI delegate per faction / office / scope. Never inspect other seats' pending inputs.
-  const offices=new Set<string>(), proposed=new Set<string>();
+  const offices=new Set<string>(), proposed=new Set<string>(), worksFactions=new Set<string>();
   if(s.domains.politics)s.aiMemory={...s.aiMemory};
   for(const seat of [...s.seats].sort((a,b)=>compare(a.id,b.id)))if(seat.controller==='ai'){
     const office=canonical([seat.factionId,seat.role??'legacy',seat.cityId??'',seat.weeklyActionLimit]);
@@ -87,7 +115,12 @@ export function gather(s:Front,commands:readonly Intent[],incidentIds:readonly s
     view.domains=Object.keys(s.domains).sort(compare);
     const strategy=s.domains.politics?plan(view,s.aiMemory[seat.id]):null;
     if(strategy)s.aiMemory[seat.id]=strategy.memory;
-    for(const i of strategy?.orders??decide(view)){
+    const drafts=strategy?.orders??decide(view);
+    if(seat.role==='ruler'&&!view.unavailable&&view.cities.length&&!worksFactions.has(seat.factionId)){
+      worksFactions.add(seat.factionId);
+      planWorks(s,view,drafts);
+    }
+    for(const i of drafts){
       if(i.seatId!==seat.id||i.weekIndex!==s.weekIndex)throw Error('AI_SCOPE');
       const {intentId,seatId,sequence,...payload}=i;
       const key=canonical([seat.factionId,payload]);

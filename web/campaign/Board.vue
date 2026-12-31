@@ -10,10 +10,12 @@ import Battlefield from './Battlefield.vue';
 import CitySheet from './CitySheet.vue';
 import OrderList from './OrderList.vue';
 import Queue from './Queue.vue';
+import Works from './Works.vue';
+import Mentorship from './Mentorship.vue';
 const props = defineProps<{ table:Table; game:Front; seatName:string; ui:CampaignUI }>();
 const emit = defineEmits<{ lobby:[] }>();
 const { city, unit, target, tab, group, choices, targets, visible, selectCity, selectUnit, all } = useSelection(() => props.game,props.table.seat,props.table.atlas.factions.find(f=>f.id===props.table.seat)?.capital);
-const tabs = ['城池','军令','战报'] as const;
+const tabs = computed(()=>props.game.works ? ['城池','军令','工艺','战报'] as const : ['城池','军令','战报'] as const);
 const open=ref(true),handle=ref<HTMLButtonElement>(),book=ref<HTMLElement>();
 const cityOnly=ref(false),query=ref(''),reportType=ref(''),find=ref('');
 const scroll=ref<HTMLDivElement>();
@@ -81,7 +83,9 @@ watch(categories,values=>{if(!values.includes(reportType.value))reportType.value
           <section v-if="tab==='城池'">
             <CitySheet v-if="city" :city="city" :atlas="table.atlas" :game="game" :ui="ui" :preview-id="previewId" @preview="preview" @unit="troop" @orders="localOrders"/>
             <p v-else>无可见城池</p>
+            <Mentorship v-if="city && game.mentorship" :game="game" :ui="ui" :city="city.id"/>
           </section>
+          <Works v-else-if="tab==='工艺' && game.works" :game="game" :ui="ui" :city="city?.id ?? ''"/>
           <section v-else-if="tab==='军令'">
             <p v-if="!canEdit(game)">{{game.prompt}}</p>
             <template v-else>
@@ -124,6 +128,7 @@ watch(categories,values=>{if(!values.includes(reportType.value))reportType.value
 .roller {height:13px;margin:0 -8px;border:1px solid #54351e;border-radius:4px;background:linear-gradient(90deg,#6b4927 0 2%,#caa356 2% 4%,transparent 4% 96%,#caa356 96% 98%,#6b4927 98%),linear-gradient(#5e4025,#c49c59 27%,#987043 51%,#412819);box-shadow:0 2px 4px #39251440;}
 nav {display:flex;gap:3px;margin:8px 12px 0;border-bottom:1px solid var(--sheet-line);padding-bottom:7px;}
 .dossier nav button {flex:1;font:bold 18px var(--brush);border-color:transparent;color:#473e2e;}
+.dossier nav button:not(.fold) {padding-inline:3px;white-space:nowrap;}
 .dossier nav button.fold {flex:0 0 40px;min-width:40px;display:grid;place-items:center;}
 .fold svg {width:21px;}
 .dossier i {font:12px sans-serif;padding-left:3px;}

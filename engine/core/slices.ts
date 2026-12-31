@@ -32,7 +32,7 @@ const grants={
   apply:reads,
   init:{economy:['cities','seats','controls','roads'],intel:['seats'],life:['cities','seats'],politics:['cities','seats','controls'],
     registry:[],tactics:[],treaties:[],war:[]},
-  view:{economy:['cities','controls'],intel:['cities','seats','controls'],life:['seats'],politics:['cities','controls','letters','remaining'],
+  view:{economy:['cities','controls','units','seats'],intel:['cities','seats','controls'],life:['seats'],politics:['cities','controls','letters','remaining'],
     registry:['cities','units','controls'],tactics:['cities','units','controls'],treaties:[],war:['cities','units','controls']}
 } satisfies Record<string,Record<keyof typeof reads,(keyof Frame)[]>>;
 export function domainFrame(source:Frame,id:string,mode:keyof typeof grants='apply'):Frame {
@@ -65,7 +65,7 @@ export function openDraft(base:Frame,phase:Phase){
     switch(id){
       case 'economy':
         if(action==='policy')letters();
-        if(phase==='C2'||action==='pay'||action==='fundBank'||action==='borrow')cities();
+        if(phase==='C2'||action==='pay'||action==='fundBank'||action==='borrow'||action==='equip')cities();
         break;
       case 'intel':if(action==='inquire'&&order?.args.method==='open')letters();break;
       case 'registry':

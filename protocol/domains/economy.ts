@@ -19,6 +19,8 @@ export const specs = {
   divertPay: {phase:'C2',wal:0,fields:{cityId:'city',caseId:'id',sourceVoucherId:'id',amount:'positive'}},
   falseReport: {phase:'C2',wal:0,fields:{unitId:'unit',claim:['troops','losses','quality']},optional:{ratePermille:'positive'}},
   returnLoot: {phase:'C2',wal:0,fields:{caseId:'id',assetId:['gold','grain'],amount:'positive'}},
+  equip: {phase:'W0',wal:1,fields:{cityId:'city',unitId:'unit',gearId:'id'}},
+  transferFleet: {phase:'W0',wal:1,fields:{unitId:'unit',targetUnitId:'unit'}},
   // Explicit trial configuration: node-based study, no implicit production rate or spy coefficients.
   techNode: {phase:'M4',wal:0,fields:{chainId:'id',nodeId:'id',baseCost:'positive',studyPerWeek:'positive',
     minLagWeeks:'positive',rollbackPermille:'positive',restudyPermille:'positive'},

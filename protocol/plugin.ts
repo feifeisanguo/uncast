@@ -1,4 +1,5 @@
 // Protocol v1. Metadata never grants authority. No runtime imports in this contract.
+import type {EraData} from './era.ts';
 import type {TroopType} from './model.ts';
 export type Digest = (canonicalText: string) => string;
 export type Tier = 'L0' | 'L1' | 'L2' | 'L3';
@@ -11,7 +12,7 @@ export interface PluginManifest {
   /** Non-blank single-line text, at most 1000 Unicode code points; describes what the plugin adds, never grants trust. */
   description: string;
   metadata?: {name?:string; author?:string; tags?:string[]};
-  modules: {register?:{entry:string}; scenario?:{entry:string}; boundary?:{entry:'clock.json'}; content?:{entry:string}; rules?:{entry:string;runtime:'declarative'}; rolls?:{entry:string}; counters?:{entry:string}; ai?:{entry:string;runtime:'declarative'}; ui?:{entry:string}};
+  modules: {era?:{entry:string}; register?:{entry:string}; scenario?:{entry:string}; boundary?:{entry:'clock.json'}; content?:{entry:string}; rules?:{entry:string;runtime:'declarative'}; rolls?:{entry:string}; counters?:{entry:string}; ai?:{entry:string;runtime:'declarative'}; ui?:{entry:string}};
   dependencies?: {requires?:Record<string,string>; optional?:Record<string,string>; conflicts?:string[]; contracts?:Record<string,string>};
   provides?:Record<string,string>;
   /** Local keys only. The host supplies the plugin ID namespace, never the declaration. */
@@ -54,7 +55,7 @@ export interface GameplayRules {
     }[];
   };
 }
-/** Public atlas symbols only, not movement costs or battlefield terrain. */
+/** Atlas symbols and opt-in gear eligibility, not movement costs or battlefield terrain. */
 export type RoadKind='land'|'water'|'pass'|'ford';
 /** content.scenario v1: one garrison per city; roads are undirected. */
 export interface ScenarioData {
@@ -90,6 +91,7 @@ export interface CompiledRuleset {
   readonly tacticalAI?:TacticalAI;
   readonly register?:readonly Person[];
   readonly scenario?:ScenarioData;
+  readonly era?:EraData;
   readonly gameplay?:GameplayRules;
   readonly boundaries:Readonly<Record<string,Readonly<CoreBoundary>>>;
   /** Selected normalized data only. Recompile and compare the lock before replay. */

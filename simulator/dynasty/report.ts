@@ -4,19 +4,20 @@ import { card, policies, tacticsView, warView, type Catalog } from './orders.ts'
 import { standingView } from './standing.ts';
 
 type Life={world:null|{status:'continuing'|'deadline'|'dominance';monthId:number;leaders:string[]};
-  achieved:boolean|null; faction:null|{achieved:boolean}; titles:string[]};
+  achieved:boolean|null; faction:null|{achieved:boolean}; titles?:string[];
+  postings?:{unitId:string;personId:string;previousId:string|null;week:number}[]};
 export function finished(b:Briefing){
   const {world}=b.view.domains.life as Life;
   return !!world && world.status!=='continuing';
 }
 const troop={spear:'枪兵',cavalry:'骑兵',halberd:'戟兵',crossbow:'弩兵'};
 const verdict:Record<string,string>={withdrawal:'撤离',mutualExit:'双方退场',attacker:'攻方胜',defender:'守方胜',stalemate:'僵局',resolved:'战斗结束',continues:'交战中'};
-export function report(b:Briefing,c:Catalog){
+export function report(b:Briefing,c:Catalog,history?:Front['history'],mentorship?:Front['mentorship']){
   const faction=(id:string)=>c.atlas.factions.find(f=>f.id===id)?.name??'未知势力';
   const name=(id:string)=>c.atlas.cities.find(a=>a.id===id)?.name??'异地';
   const force=(id:string)=>c.names.get(id)??'守军';
   const life=b.view.domains.life as Life,war=warView(b),tactics=tacticsView(b);
-  const economy=b.view.domains.economy as {policies:{cityId:string;policy:keyof typeof policies}[]};
+  const economy=b.view.domains.economy as {works?:{nodes:{id:string;name:string}[];gear:{id:string;name:string}[]};policies:{cityId:string;policy:keyof typeof policies}[]};
   const cities:CityIntel[]=c.atlas.cities.map(base=>{
     const {owner,military,administration}=b.controls.find(a=>a.cityId===base.id)!;
     const city:CityIntel={...base,owner,military,administration};
@@ -37,12 +38,30 @@ export function report(b:Briefing,c:Catalog){
     const status=standing?.templates.has(u.id)?`${duty} · 方针：${standing.label(u.id)}`:duty;
     return {id:u.id,city:u.cityId,name:force(u.id),troops:u.troopCount,morale:u.morale,type:troop[type],wounded,routed:u.routed,dead,status};
   });
+  // A unit's current officer cannot be credited with a predecessor's battles.
+  // Historical reports use the permanent founding-city label (not current location).
+  const unitLabel=(id:string)=>{
+    if(!history)return force(id);
+    const founding=c.atlas.cities.find(x=>`army.${x.id}`===id);
+    return founding&&c.names.has(id)?`${founding.name}军`:'敌军';
+  };
   const reports:Front['reports']=[];
   const note=(week:number,category:string,text:string)=>reports.push({week,category,text});
   for(const item of b.events){
     const {kind,data:d,weekIndex:w}=item as {kind:string;weekIndex:number;data:Record<string,unknown>};
-    const city=name(String(d.cityId)),u=force(String(d.unitId));
+    const city=name(String(d.cityId)),u=unitLabel(String(d.unitId));
     switch(kind){
+      case 'craftLearned': {
+        const node=economy.works?.nodes.find(n=>n.id===d.nodeId);
+        if(node)note(w,'工艺',`研成「${node.name}」，可在工艺谱查看后续项目。`);
+        break;
+      }
+      case 'gearEquipped':case 'fleetTransferred': {
+        const gear=economy.works?.gear.find(g=>g.id===d.gearId);
+        if(gear)note(w,'军备',kind==='gearEquipped'?`${city} · ${u}配发${gear.name}，耗 ${d.paid} 金。`:
+          `${city} · ${u}将${gear.name}调给${unitLabel(String(d.targetUnitId))}。`);
+        break;
+      }
       case 'controlSettled':note(w,'天下',`${city}归属${faction(String(d.legalOwnerId))}，已封账。`);break;
       case 'battleRound':case 'battleResolved':note(w,'战报',`${u}第 ${d.round} 轮损失 ${d.loss}，阵亡 ${d.dead}，负伤 ${d.wounded}。`);break;
       case 'unitExited':note(w,'战报',`${u}退场，溃走 ${d.routed}，被俘 ${d.captured}。`);break;
@@ -58,12 +77,30 @@ export function report(b:Briefing,c:Catalog){
       case 'rejected':note(w,'军令',`有命令未通过复核，请检查权限、冲突与余额。`);break;
     }
   }
-  for(const t of tactics.reports)note(t.weekIndex,'战报',`${force(t.attackerUnitId)} 对 ${force(t.targetUnitId)} · 第 ${t.round} 轮 · ${verdict[t.result]??'交战'}，双方损失 ${t.attackerLoss} / ${t.defenderLoss}。`);
+  for(const t of tactics.reports)note(t.weekIndex,'战报',`${unitLabel(t.attackerUnitId)} 对 ${unitLabel(t.targetUnitId)} · 第 ${t.round} 轮 · ${verdict[t.result]??'交战'}，双方损失 ${t.attackerLoss} / ${t.defenderLoss}。`);
   for(const a of (b.view.court as {agreements:{a:string;b:string;monthIndex:number}[]}).agreements)
     note(a.monthIndex*4,'外交',`${faction(a.a)}与${faction(a.b)}本月停战。`);
+  if(history){
+    const names=new Map(history.people.map(p=>[String(p.id),p.name]));
+    for(const a of life.postings??[]){
+      const officer=names.get(a.personId);
+      if(officer&&c.names.has(a.unitId))note(a.week,'人事',`${unitLabel(a.unitId)}改由${officer}领军。`);
+    }
+    for(const p of mentorship?.commanders??[]){
+      if(p.completedWeek!==null)note(p.completedWeek,'师承',`${p.name}结业，习得${p.skill}、${p.technique}，统率 ${p.leadership}。`);
+      if(p.interruptedWeek!==null)note(p.interruptedWeek,'师承',`${p.name}的课程中断，未获得新传承。`);
+    }
+    for(const p of history.people){
+      if(!p.death)continue;
+      const {year,month,cause,successor}=p.death;
+      const w=((year-c.atlas.year)*12+month-c.atlas.month)*4+3;
+      if(w>=0&&w<b.view.weekIndex)note(w,'人物',`${p.name}去世（${cause}）${successor?`，${successor.name}接任`:''}。`);
+    }
+  }
   const owned=cities.filter(x=>x.owner===b.view.seatId).length;
   const world=life.world;
-  const objective=`法理 ${owned}/${cities.length} 城 · 连续两月占六成即胜，否则第 36 月按城数定局。${life.titles.length?'称号：'+life.titles.join('、'):''}`;
-  const outcome=world&&finished(b)?`${world.status==='dominance'?'天下归一':'三年期满'} · ${world.leaders.length?world.leaders.map(faction).join('、')+'领先':'无胜者'}。本势力目标${life.faction?.achieved?'达成':'未达成'}，个人志愿${life.achieved?'达成':'未达成'}。`:'';
+  const months=c.deadline??36;
+  const objective=`法理 ${owned}/${cities.length} 城 · 连续两月占六成即胜，否则第 ${months} 月按城数定局。${life.titles?.length?'称号：'+life.titles.join('、'):''}`;
+  const outcome=world&&finished(b)?`${world.status==='dominance'?'天下归一':months===36?'三年期满':`第 ${months} 月期满`} · ${world.leaders.length?world.leaders.map(faction).join('、')+'领先':'无胜者'}。本势力目标${life.faction?.achieved?'达成':'未达成'}，个人志愿${life.achieved?'达成':'未达成'}。`:'';
   return {cities,units,objective,outcome,reports:reports.reverse().sort((a,b)=>b.week-a.week).slice(0,80)};
 }

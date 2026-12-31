@@ -5,6 +5,7 @@ import {rewardPayment} from '../ledgers/receipts.ts';
 import {atPeace,type CourtState} from '../rules/court.ts';
 import type {EconomyState} from '../rules/economy.ts';
 import type {LifeState} from '../rules/life.ts';
+import {officerArts,trainedTalent} from '../rules/mentorship.ts';
 import type {PoliticsState} from '../rules/politics.ts';
 import {blocksAttack,canPass,tradeRight} from '../rules/treaties.ts';
 import {onCampaign} from '../rules/war.ts';
@@ -16,7 +17,7 @@ type CombatPair=Pick<TacticalLock,'attackerUnitId'|'targetUnitId'> & {formationI
 
 // Pick only the facts needed by this consumer. Never return a row from a producer,
 // even for temporary host data: a reducer may retain a query result in its draft.
-function tacticalInputs(extras:Inputs):DomainInputs{
+function tacticalInputs(extras:Inputs,life:LifeState|undefined):DomainInputs{
   const rows=(extras.attacks??extras.encounters??[]) as readonly TacticalLock[];
   const catalog=extras.catalog as GameplayRules['tactics'];
   const rosters=extras.rosters as readonly Roster[]|undefined;
@@ -34,7 +35,15 @@ function tacticalInputs(extras:Inputs):DomainInputs{
       const techniques=catalog.techniques.map(({id,slot,commandCost,powerPermille,range})=>Object.freeze({
         id,slot,commandCost,powerPermille,troopType,atom:'damage' as const,
         distance:range==='weapon'?(troopType==='crossbow'?2 as const:1 as const):range}));
-      const profile=Object.freeze({unitId:id,command:catalog.command,aptitude:Object.freeze({}),techniques:Object.freeze(techniques)});
+      const person=life?.era?.commanders.find(c=>c.unitId===id)?.personId;
+      const talent=person&&life?.mentorship?trainedTalent(life.mentorship,person):undefined;
+      if(person&&life?.mentorship)for(const art of officerArts(life.mentorship,person,troopType)){
+        if(techniques.some(t=>t.id===art.id))throw Error('DUPLICATE_TECHNIQUE');
+        techniques.push(Object.freeze({id:art.id,slot:art.slot,commandCost:art.commandCost,powerPermille:art.powerPermille,
+          troopType,atom:'damage' as const,distance:art.distance}));
+      }
+      const profile=Object.freeze({unitId:id,command:catalog.command,...(talent?{leadership:talent.leadership}:{}),
+        aptitude:Object.freeze({}),techniques:Object.freeze(techniques)});
       cache.set(id,profile);
       return profile;
     }
@@ -113,7 +122,7 @@ function grants(id:string,domains:Inputs,extras:Inputs,receipts:readonly Notice[
         }
       };
     }
-    case 'tactics':return tacticalInputs(extras);
+    case 'tactics':return tacticalInputs(extras,domains.life as LifeState|undefined);
     default:return {};
   }
 }

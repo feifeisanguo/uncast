@@ -1,3 +1,4 @@
+import { initializeEra } from './era.ts';
 import {admitted,validateAdmission} from '../rules/admission.ts';
 import {drawRegistry} from './draw.ts';
 import {startup,views,sumDomains,ordering,runModules,type States} from './modules.ts';
@@ -108,6 +109,7 @@ export function createWorld(raw:unknown,rules:CompiledRuleset,digest:Digest):Ses
   const state:Snapshot={...g,mapVersion:0,accessVersion:0,passage:[],domains:{},aiMemory:{},visibility:visibilityHead(history),revoked:[],pendingAccess:[],weekIndex:0,shipments:[],plans:[],rosters,encounters:[],careOrders:[],controls:initControls(g.cities),court:initCourt(g),
     letters:{},assaults:[],custody:[],pluginState:initialPluginState(rules),balances:balance(g,[],rosters),remaining:[],samples:[]};
   state.domains=startup(state,script.domains??[]);
+  if(rules.era)initializeEra(state,rules);
   state.balances=totalBalance(state);
   return deepFreeze({script,rules,genesisHash,state,history,pathArchive:{},steps:0,commits:[],candidate:null});
 }
@@ -694,6 +696,7 @@ export function advance(s:Session,digest:Digest,evaluation:'forward'|'reverse'='
     state.samples=prev.samples.map(x=>({...x,values:[...x.values]}));
   }
   const draft:Candidate={state,coefficients:s.rules.coefficients,gameplay:s.rules.gameplay,
+    ...(s.rules.era&&s.rules.scenario?.roadKinds?{eraRoads:s.rules.scenario.roadKinds}:{}),
     ...(s.rules.tacticalAI?{tacticalAI:s.rules.tacticalAI}:{}),siegeAtStart:prior?.siegeAtStart??[],orders:prior?.orders??[],locks:prior?.locks??[],inquiries:phase==='W0'?[]:prior?.inquiries??[],taken:phase==='W4'?[]:prior?.taken??[],events:[...(prior?.events??[])],lanes:phase==='W2'?prior!.lanes.map(x=>({...x})):prior?.lanes??[],
     hunger:prior?.hunger??[],
     attacks:phase==='W0'?[]:prior?.attacks??[],rests:phase==='W0'?[]:prior?.rests??[],expected:{...(prior?.expected??prev.balances)}};

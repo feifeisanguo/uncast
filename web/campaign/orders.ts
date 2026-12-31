@@ -41,6 +41,12 @@ export function orderIndex(game: Front, orders: PickOrder[], c: Choice) {
   return orders.findIndex(o => {
     if (o.id === c.id || game.phase === 'choice') return true;
     const other = game.choices.find(a => a.id === o.id);
+    if (c.group === '研习' && other?.group === '研习') return true;
+    if (c.nominee && c.nominee===other?.nominee) return true;
+    if (other && c.group!=='战术方针' && other.group!=='战术方针') {
+      const reserved=[other.unit,other.recipient,other.teacher];
+      if([c.unit,c.recipient,c.teacher].some(id=>id && reserved.includes(id)))return true;
+    }
     if (c.unit && other?.unit === c.unit) return (c.group === '战术方针') === (other.group === '战术方针');
     return c.group === '内政' && !!c.city && other?.group === '内政' && other.city === c.city;
   });
@@ -54,6 +60,7 @@ export function conflict(game: Front, orders: PickOrder[], c: Choice) {
   const other = orders[orderIndex(game, orders, c)];
   if (other?.id === c.id) return '已选';
   if (other && game.phase === 'choice') return '命途只能择一';
+  if (other && c.group === '研习') return '本月已有研究项目';
   if (other) return c.unit ? '该部队已有命令' : '该城已有内政令';
   return orders.length >= orderLimit(game) ? '名额已满' : '';
 }
@@ -78,7 +85,9 @@ export function describe(game: Front, c: Choice) {
   const unit = game.units.find(u => u.id === c.unit);
   const origin = c.city ?? unit?.city;
   const route = [origin, c.target].filter((v): v is string => !!v).map(city).join(' → ');
-  return [unit?.name, route, c.name].filter(Boolean).join(' · ');
+  const recipient = c.recipient && game.units.find(u=>u.id===c.recipient);
+  const action = recipient ? `调舰 → ${recipient.name}` : c.name;
+  return [unit?.name, route, action].filter(Boolean).join(' · ');
 }
 
 export function supply(details: Front['cities'][number]['details']) {
