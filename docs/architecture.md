@@ -22,6 +22,10 @@
 - `simulator/`：Bun CLI 负责一次发现清单、解析参数、注入 SHA256、读写显式指定的存档与输出。开发全量 trace 与席位增量分离。不擅自写文件；默认 stdout JSON，故障走 stderr 和非零退出。
 - `tests/`：规则级向量、跨插件、重放、权限、原子性及负测；`tools/trial/` 只用于已知输入的独立对照。不能把旧代理模型直接接入统一世界。
 
+## 单机 Web 教学适配（内核仍为 d4.11）
+
+[孤城待援](validation/relief-web.md) 是独立本机入口。`web/` 以 Vue 3 单文件组件和 Composition API 管理展示、草稿与请求状态；PixiJS 8 动态分包绘制地图，Vue 保留可访问的选城按钮与 SVG 回退。Bun 通过 [Vite 配置](../vite.config.ts) 和 [构建适配](../simulator/web-assets.ts) 在内存构建，按输出清单同源交付；不把引擎、全图或开发追踪打包到客户端。[宿主](../simulator/relief-web.ts) 持有会话，受限输入走现有内核，展示输入只从正式授权投影与本席已确认选择生成。教学用展示类型与现有 Room、存档隔离；不放宽 `/room`、不变更席位权限算法、提交、规则锁或插件宿主。
+
 ## 生命周期与提交
 
 ```text

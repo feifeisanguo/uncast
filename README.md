@@ -1,13 +1,22 @@
 # 未落 Uncast · Draft 4 统一模拟内核
 
-这是 **Bun 1.5.0 + TypeScript 7.1.2（原生 tsc，strict，`target: ES2026`）的无界面验证原型**，不是游戏发行版。`package.json` 与唯一 `bun.lock` 精确锁定编译器版本；`bun run typecheck` 单独执行真实类型检查，不将其视为 Bun 运行时附带的语法处理。目标是先让领域规则进入同一个确定性阶段调度器，再以同一输入、锁、事件和快照约束未来 Rust 实现。
+这是 **Bun 1.5.0 + TypeScript 7.1.2（原生 tsc，strict，`target: ES2026`）的确定性内核与本机 Web 教学原型**，不是游戏发行版。`package.json` 与唯一 `bun.lock` 精确锁定编译器版本；`bun run typecheck` 单独执行真实类型检查，不将其视为 Bun 运行时附带的语法处理。目标是先让领域规则进入同一个确定性阶段调度器，再以同一输入、锁、事件和快照约束未来 Rust 实现。
 
 协作者从 [AGENTS.md](AGENTS.md) → [架构决策](docs/architecture.md) → [插件规范](plugins/AGENTS.md) → [规则总表](docs/rules/00-overview.md) 开始。规则仍为 v2.1 Draft 3 的 117 条规格；Draft 4 是实现轮次，不表示 117 条全部完成。
+
+## 试玩「孤城待援」
+
+在根目录安装锁定依赖后运行 `bun run dev`，打开终端给出的本机地址。若端口 5173 已被占用，关闭占用它的服务，或执行 `bun run dev --port 5174` 换端口。首周从 A 城运 12 粮到 C 城，其余三周选维持；也可四周都维持，月末另开一局作比较。先编辑、核对，再确认本周输入；看周报中的发运、到货与实领，别把空库直接当作欠付。
+
+`bun run dev` 用 Vite 内存构建，仍由 Bun 同源服务提供页面和 API。改动 `web/` 源文件后刷新页面即可重新构建；不是 HMR，未提交草稿不会跨刷新保存。`bun run build` 输出 `dist/web/`，单独打开静态文件无法下令。
+
+这是独立单席、单月、内存会话。教学局显式以势力主身份创世，清除脚本预置运粮令，不改原版 `relief`。不支持保存到磁盘、跨设备恢复、多人联网或逐单签收。参见[界面基线](docs/design/README.md)和[接入说明与验收](docs/validation/relief-web.md)。
 
 ## 从项目根目录运行
 
 ```sh
 bun install --frozen-lockfile --ignore-scripts
+bun run build
 bun run verify
 bun run simulate
 bun run simulate --scenario season --months 3 --trace
@@ -30,7 +39,7 @@ bun run simulate --seat observer
 bun run simulate --lock
 ```
 
-`verify` 仅在 Bun 1.5.0 下运行 strict 类型检查（TypeScript 7.1.2，`target: ES2026`）、Bun 测试、依赖边界扫描、54 组剧本与预设组合重复执行和 12 月恢复对照；不再调用 Node.js 或 Deno。`tsconfig.json` 的 ES2026 只影响类型检查编译目标，运行与验收统一使用 Bun。边界扫描只是静态提示，不等于安全隔离。仅开发依赖 TypeScript 与 Bun 类型；无第三方权威运行时。
+`verify` 仅在 Bun 1.5.0 下运行 strict 类型检查（TypeScript 7.1.2，`target: ES2026`）、Bun 测试、依赖边界扫描、54 组剧本与预设组合重复执行和 12 月恢复对照；不再调用 Node.js 或 Deno。`tsconfig.json` 的 ES2026 只影响类型检查编译目标，运行与验收统一使用 Bun。边界扫描只是静态提示，不等于安全隔离。浏览器使用 Vue 3、PixiJS 8；Vite 与 Vue 插件仅构建表现层，内核不依赖它们。`bun run typecheck` 先用 TypeScript 7.1.2 检查内核和宿主，再用 `vue-tsc` 与专用的 TypeScript 6.0.3 别名检查浏览器及 Vue 模板。
 
 | 输入                                    | 对照（无特别说明为 standard）                                                                           |
 | --------------------------------------- | ------------------------------------------------------------------------------------------------------- |
@@ -70,7 +79,7 @@ bun run simulate --resume checkpoint.json --steps 20 --trace
 
 - [anchored](presets/anchored.json) 绑定 era-anchor，固定时钟契约，不允许动态执行代码。跨纪元封印、SQLite 与有限热换见[存档示例](docs/validation/d45-era.md)。
 
-## 当前无界面版本 d4.11
+## 当前模拟内核 d4.11
 
 - 不启用可选领域也按 W6/C6 发布授权历史。信义每势力每月只有一份实扣总额；案件与外交共享上限，C4 首准在次月沿用公示编号补依据。见[结算与投影回归](tests/credibility.test.ts)、[基础历史回归](tests/history.test.ts)。
 
@@ -83,7 +92,7 @@ bun run simulate --resume checkpoint.json --steps 20 --trace
 - 领域写集、读授权与插件边界见[架构](docs/architecture.md)。`standard` 默认组合[先机权重](plugins/initiative/gameplay.json)与[战术目录](plugins/tactics/gameplay.json)，`fieldcraft` 改用[双槽包](plugins/fieldcraft/gameplay.json)。同一个 `initiative` 剧本执行 `bun run simulate --scenario initiative --steps 19` 和追加 `--preset fieldcraft` 对照，首轮分别为 900/910、900/900。缺少启用玩法的绑定会拒绝创世。
 - `bun test tests/slices.test.ts tests/queries.test.ts tests/gameplay.test.ts` 检查局部复制、跨域查询与换包。
 
-- [争先与交替差分](docs/validation/d47-initiative.md) · [117 条规则与 44 个黄金用例证据](docs/validation/d46-coverage.md) · [早期八域范围](docs/validation/d4-5.md)。只做 Bun + TypeScript，Rust 保留为远期目标。没有图形界面。
+- [争先与交替差分](docs/validation/d47-initiative.md) · [117 条规则与 44 个黄金用例证据](docs/validation/d46-coverage.md) · [早期八域范围](docs/validation/d4-5.md)。只做 Bun + TypeScript，Rust 保留为远期目标。Web 仅有上面的独立教学切片，非完整游戏客户端。
 - 通过脚本 domains 显式开启 economy、intel、life、politics、registry、tactics、treaties、war。旧剧本可以重新创世；d4.11 拒绝 d4.10 及更早的单版本快照，不改写旧档。各域进入同一周月提交和恢复流程，不另建独立模拟世界。
 - 运行 `bun run simulate --scenario initiative --months 8` 检查首轮争先与后续交替。新试验由 `genesis.initiative` 显式开启；未配置时保留固定攻先历史对照。
 - [本机多人房间与截止窗口](docs/validation/d45-room.md) 需宿主提供独立席位绑定，仅回环，不对外部署。[离线批量实验](docs/validation/d4-lab.md) 仍用于基础负载对照，不代表每个席位均独立战略决策。

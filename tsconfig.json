@@ -18,6 +18,8 @@
     "engine/**/*.ts",
     "protocol/**/*.ts",
     "simulator/**/*.ts",
+    "vite.config.ts",
+    "web/contract.ts",
     "tests/**/*.ts",
     "scripts/**/*.ts"
   ]

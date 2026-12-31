@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>孤城待援 · 未落</title>
+</head>
+<body>
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <defs>
+      <!-- Small ink and mineral-pigment studies, assembled at different scales on the map. -->
+      <linearGradient id="tiles" x2="0" y2="1">
+        <stop stop-color="#101d20"/><stop offset=".72" stop-color="#49605a"/><stop offset="1" stop-color="#182929"/>
+      </linearGradient>
+      <linearGradient id="stone" x2="0" y2="1">
+        <stop stop-color="#dbc294"/><stop offset="1" stop-color="#8f7957"/>
+      </linearGradient>
+      <g id="roof" stroke-linejoin="round">
+        <path fill="url(#tiles)" d="M-33 1Q-19 0-13-12L10-14Q22-4 32-5L23 1 11 5-23 9Z"/>
+        <path d="M-14-15l2 3 22-2 3-4M-34-2Q-31 6-22 6L12 3 30-4 34-9" fill="none" stroke-width="2"/>
+        <path d="M-12-11Q-16 0-23 5M-8-11L-14 4M-3-11L-6 4M2-12L3 3M8-12L11 2M11-12L21-2" fill="none" stroke="#cbb688" stroke-width=".9"/>
+      </g>
+      <g id="hall">
+        <path d="M-22-20L11-23V-3L-22 0Z" fill="#ddbd81"/>
+        <path d="M11-23L24-28V-9L11-3Z" fill="#603727"/>
+        <path d="M-20-15V-1M-12-16V-2M0-17V-3M9-18V-4M15-19V-7M21-21V-10" stroke="#732b1d" stroke-width="3"/>
+        <path d="M-9-3V-13H-3V-3M-24 1L12-2 26-9" stroke-width="2"/>
+        <use href="#roof" y="-22"/>
+      </g>
+      <g id="tower">
+        <use href="#hall"/>
+        <use href="#hall" transform="translate(0 -23) scale(.71)"/>
+        <path d="M-21-9L13-12 24-17M-14-30L9-33 17-37" fill="none" stroke-width="2.5"/>
+      </g>
+      <g id="flag">
+        <path d="M0 0V-45" stroke-width="2"/><circle cy="-46" r="2" fill="#d6b46b"/>
+        <path d="M0-43Q9-46 17-42T35-42L25-35 31-30Q23-28 14-31T0-29Z" fill="currentColor" stroke-width="1"/>
+        <path d="M2-37L8-40 13-36 8-33Z" fill="#f3da94" stroke="none"/>
+      </g>
+      <g id="ground">
+        <path d="M4 96Q20 82 54 82L134 76 176 81 152 93 99 108 43 106Z" stroke="none" fill="#403624" opacity=".36"/>
+        <path d="M9 94L78 100 130 93M123 98L106 102 56 105M135 94L162 87M24 98L38 101" fill="none" opacity=".6"/>
+      </g>
+      <g id="rampart">
+        <path d="M20 79L113 86V103L16 94Z" fill="url(#stone)"/>
+        <path d="M113 86L158 67 165 83 113 103Z" fill="#716047"/>
+        <path d="M19 76l94 7 46-19M19 80l94 7 46-19" stroke-width="4" fill="none"/>
+        <path d="M19 76l94 7 46-19" stroke="#f5d99c" stroke-dasharray="5 3" stroke-width="4" fill="none"/>
+        <path d="M21 86L111 94M31 92l50 4M27 82v4m15-2v4m-9 0v4m55-5v5m13-3v4m-7 0v5m25-5 41-19" fill="none" stroke-width="1" opacity=".7"/>
+        <path d="M52 97V79L78 81V100L71 99V89Q65 82 59 88V98Z" fill="#b79462"/>
+        <path d="M59 98V88Q65 82 71 89V99Z" fill="#211b16"/>
+        <use href="#hall" transform="translate(66 81) scale(.59)"/>
+      </g>
+      <g id="city-A">
+        <use href="#ground"/><use href="#flag" x="123" y="51"/>
+        <use href="#tower" transform="translate(89 64) scale(1.13)"/>
+        <use href="#hall" x="43" y="76"/><use href="#hall" x="132" y="70"/>
+        <use href="#rampart"/><use href="#hall" transform="translate(114 84) scale(.61)"/>
+        <use href="#hall" transform="translate(24 77) scale(.48)"/>
+      </g>
+      <g id="city-B">
+        <use href="#ground"/>
+        <path d="M18 90L42 63 93 55 157 64 164 84 75 101Z" fill="url(#stone)"/>
+        <use href="#tower" transform="translate(60 74) scale(.89)"/>
+        <use href="#flag" x="94" y="60"/><use href="#tower" transform="translate(122 73) scale(.77)"/>
+        <use href="#rampart"/>
+      </g>
+      <g id="city-C">
+        <use href="#ground"/><use href="#flag" x="99" y="49"/>
+        <path d="M23 78L51 56 137 51 157 72 119 91Z" fill="#837058"/>
+        <use href="#hall" transform="translate(119 65) scale(.85)"/>
+        <use href="#tower" transform="translate(61 73) scale(1.12)"/>
+        <use href="#rampart"/>
+        <use href="#tower" transform="translate(114 86) scale(.74)"/>
+        <use href="#hall" transform="translate(22 78) scale(.53)"/>
+        <use href="#hall" transform="translate(155 68) scale(.46)"/>
+      </g>
+      <g id="city-D">
+        <use href="#ground"/><use href="#flag" transform="translate(55 66) scale(.86)"/>
+        <use href="#hall" x="87" y="62"/><use href="#hall" x="129" y="75"/>
+        <use href="#hall" x="49" y="79"/><use href="#hall" x="89" y="87"/>
+        <use href="#rampart" transform="translate(17 15) scale(.85)"/>
+      </g>
+      <g id="corner" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M1 76V1H76M6 48V6H48M10 33V11H33V20H17V16H28M11 23H21V33H16V28M25 27L27 25 29 27 27 29Z"/>
+        <path d="M1 56l6 6-6 6M56 1l6 6 6-6" fill="currentColor"/>
+      </g>
+      <g id="grain" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M4 23L18 9M18 9Q15 4 23 2 24 9 18 9ZM14 13Q8 10 13 4 17 8 14 13ZM10 17Q3 14 8 8 12 12 10 17ZM15 13Q19 9 23 13 19 18 15 13ZM11 17Q15 13 19 18 15 22 11 17Z"/>
+      </g>
+      <g id="compass">
+        <text x="50" y="17" text-anchor="middle" fill="currentColor">北</text>
+        <g stroke="currentColor" fill="none" transform="translate(50 70)">
+          <circle r="31"/><circle r="35" stroke-dasharray="1 4" stroke-width="5"/>
+          <path d="M-24-24L0-8 24-24 8 0 24 24 0 8-24 24-8 0Z"/>
+          <path d="M0-46L8-8 46 0 8 8 0 44-8 8-46 0-8-8Z" fill="#e6d1a4"/>
+          <path d="M0-46V0L8-8ZM46 0H0L8 8ZM0 44V0L-8 8ZM-46 0H0L-8-8Z" fill="currentColor"/>
+          <circle r="5" fill="#9c3726"/>
+        </g>
+      </g>
+    </defs>
+  </svg>
+  <noscript>请开启 JavaScript 以读取局势并下令。</noscript>
+  <div id="app"></div>
+  <script type="module" src="/app.ts"></script>
+</body>
+</html>

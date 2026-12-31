@@ -4,7 +4,7 @@
 
 [协作规则](../../AGENTS.md) · [工程架构](../architecture.md) · [规则总表](../rules/00-overview.md) · [结算契约](../contracts/settlement.md) · [席位投影](../contracts/projection.md) · [多人规则](../contracts/multiplayer.md) · [插件契约](../contracts/plugin.md) · [实装入口](../../README.md)
 
-> 当前仓库只有 Bun + TypeScript 无界面内核，本目录没有已实装页面的含义。目标架构以现有契约的职责边界为准；本规范不能授权新规则、新字段、新权限或新网络协议。实现与现状不符时，先修契约和验收入口，不拿本文覆盖正式契约。
+> 当前仓库含 Bun + TypeScript 无界面内核与[单机教学切片](../validation/relief-web.md)，本文其余目标不能据此视为已实装。目标架构以现有契约的职责边界为准；本规范不能授权新规则、新字段、新权限或新网络协议。实现与现状不符时，先修契约和验收入口，不拿本文覆盖正式契约。
 
 ## 定位
 

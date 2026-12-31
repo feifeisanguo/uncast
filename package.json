@@ -5,7 +5,10 @@
   "version": "0.1.0",
   "packageManager": "bun@1.5.0",
   "scripts": {
-    "typecheck": "tsc --noEmit",
+    "dev": "bun simulator/relief-web.ts",
+    "build": "bun run typecheck && bun --bun vite build",
+    "typecheck": "bun node_modules/typescript/bin/tsc --noEmit && bun run typecheck:web",
+    "typecheck:web": "bun scripts/check-vue.ts --noEmit -p web/tsconfig.json",
     "simulate": "bun simulator/cli.ts",
     "lab": "bun simulator/lab.ts",
     "room": "bun simulator/room.ts",
@@ -14,6 +17,14 @@
   },
   "devDependencies": {
     "@types/bun": "1.5.0",
-    "typescript": "7.1.2"
+    "@vitejs/plugin-vue": "6.1.2",
+    "typescript": "7.1.2",
+    "typescript-vue": "npm:typescript@6.0.3",
+    "vite": "8.4.6",
+    "vue-tsc": "3.4.5"
+  },
+  "dependencies": {
+    "pixi.js": "8.24.0",
+    "vue": "3.5.48"
   }
 }

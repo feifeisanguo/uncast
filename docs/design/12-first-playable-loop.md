@@ -1,6 +1,6 @@
 # 孤城待援 · 首个可玩周令
 
-[设计总则](README.md) · [工作台](11-command-workbench.md) · [验收顺序](08-acceptance-roadmap.md) · 目标切片 P2，尚非可运行页面。
+[设计总则](README.md) · [工作台](11-command-workbench.md) · [验收顺序](08-acceptance-roadmap.md) · 目标切片 P2；[单机教学实现](../validation/relief-web.md)使用独立显式职位开局，部分接入，非整册通过。
 
 ## 玩家要解决什么
 
