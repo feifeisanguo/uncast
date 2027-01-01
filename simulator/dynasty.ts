@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { Room, monthCommitment } from '../engine/core/room.ts';
+import { saveVersion } from '../web/campaign.ts';
 import { canonical, compare } from '../engine/core/canonical.ts';
 import type { Intent } from '../protocol/model.ts';
 import type { Front, PickOrder } from '../web/campaign.ts';
@@ -20,15 +21,19 @@ const phases={M2:'month',M3:'waiting',W0:'week',W4:'battle',C5:'choice'} as cons
 // the current authorized desk. The collector owns all deadlines and side waves.
 export async function loadDynasty(root:string,preset='yellow'){
   const rules=await loadRuleset(root,preset,digest);
-  const {atlas,units}=chronicle(rules,[]);
+  const {atlas,units,script:scenario}=chronicle(rules,[]);
   const catalog:Catalog={atlas,...(rules.era?{deadline:rules.era.months}:{}),names:new Map(units.map(x=>[x.id,x.name])),gameplay:rules.gameplay!};
   const people=registerOf(rules);
-  return {atlas,people:rules.era?[]:people,start(seats:string[],multiplayer:boolean,now:number){
+  type Turn={window:string;orders:PickOrder[]};
+  function start(seats:string[],multiplayer:boolean,now:number){
     const players=[...seats].sort(compare);
     const {script}=chronicle(rules,players);
     const room=Room.create(script,rules,digest,multiplayer?now:0);
+    return host(room,players,multiplayer,[]);
+  }
+  function host(room:Room,players:string[],multiplayer:boolean,turns:Turn[]){
     const sealed=new Map<string,{nonce:string;orders:Intent[]}>();
-    const locked=new Map<string,string>();
+    const locked=new Map<string,string>(turns.map(t=>[canonical([players[0],t.window]),canonical(t.orders)]));
     let ended=false;
     // Single player has no wall-clock deadline. Multiplayer clock facts enter
     // only through the room, and deadline wins over an equal-time operation.
@@ -75,8 +80,10 @@ export async function loadDynasty(root:string,preset='yellow'){
       const orders=active.compile(picks);
       const base={id:`lock.${window}`,windowId:window};
       if(w.phase==='M2'){
-        const nonce=randomBytes(24).toString('hex');
-        const hash=monthCommitment(script.genesis.worldId,front.week,seat,nonce,orders,digest);
+        // Solo reveals immediately to itself. Reproduce its receipts without
+        // exporting escrow secrets. Multiplayer commitments always stay random.
+        const nonce=multiplayer?randomBytes(24).toString('hex'):digest(canonical([saveVersion,seat,window]));
+        const hash=monthCommitment(scenario.genesis.worldId,front.week,seat,nonce,orders,digest);
         room.receive(seat,{...base,op:'commit',hash},at);
         sealed.set(seat,{nonce,orders});
       }else if(w.phase==='C5'){
@@ -85,8 +92,39 @@ export async function loadDynasty(root:string,preset='yellow'){
         if(result.status!=='locked')throw Error('INVALID_CHOICE');
       }else room.receive(seat,{...base,op:'submit',orders},at);
       locked.set(key,fingerprint);
-      return view(seat,time);
+      const next=view(seat,time);
+      if(!multiplayer)turns.push({window,orders:structuredClone(picks)});
+      return next;
     }
-    return {view,lock};
-  }};
+    function save(name='玩家'){
+      if(multiplayer||players.length!==1||sealed.size||room.paused)throw Error('NOT_SOLO');
+      const seat=players[0]!,w=room.current(seat).window;
+      if(!w||w.locked||w.phase==='M3')throw Error('UNCONFIRMED');
+      const body={version:saveVersion,historical:!!rules.era,seat,name,archive:room.checkpoint(),turns:structuredClone(turns)};
+      return {...body,checksum:digest(canonical(body))};
+    }
+    return {view,lock,save};
+  }
+  function restore(raw:unknown){
+    const {checksum,...body}=raw as ReturnType<ReturnType<typeof start>['save']>;
+    const {version,historical,seat,name,archive,turns}=body;
+    if(version!==saveVersion||historical!==!!rules.era||archive.version!=='room.2'||
+      archive.world.manifestHash!==rules.manifestHash||canonical(archive.world.lock)!==canonical(rules.lock))
+      throw Error('RULESET_MISMATCH');
+    if(!Array.isArray(turns)||archive.journal.paused||digest(canonical(body))!==checksum)throw Error('INVALID_SAVE');
+    // Room.restore replays the world, but trusts parts of the host journal.
+    // Rebuild that journal from authorized picks, never from uploaded windows,
+    // pending intents, permissions or views. Compare the entire file, including keys.
+    const replay=start([seat],false,0);
+    let front=replay.view(seat,0);
+    for(const {window,orders} of turns){
+      if(front.window!==window||!Array.isArray(orders)||orders.length>32)throw Error('INVALID_SAVE');
+      const picks=orders.map(({id,amount})=>amount===undefined?{id}:{id,amount});
+      front=replay.lock(seat,window,picks,0);
+    }
+    if(replay.save(name).checksum!==checksum)throw Error('INVALID_SAVE');
+    const room=Room.restore(archive,rules,digest);
+    return host(room,[seat],false,structuredClone(turns));
+  }
+  return {atlas,people:rules.era?[]:people,start,restore};
 }

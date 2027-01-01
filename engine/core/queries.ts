@@ -5,6 +5,8 @@ import {rewardPayment} from '../ledgers/receipts.ts';
 import {atPeace,type CourtState} from '../rules/court.ts';
 import type {EconomyState} from '../rules/economy.ts';
 import type {LifeState} from '../rules/life.ts';
+import {currentTalents,fieldTalents,localTalents,type TalentInputs} from '../rules/era-talents.ts';
+import {officeScope} from './visibility.ts';
 import {officerArts,trainedTalent} from '../rules/mentorship.ts';
 import type {PoliticsState} from '../rules/politics.ts';
 import {blocksAttack,canPass,tradeRight} from '../rules/treaties.ts';
@@ -17,8 +19,10 @@ type CombatPair=Pick<TacticalLock,'attackerUnitId'|'targetUnitId'> & {formationI
 
 // Pick only the facts needed by this consumer. Never return a row from a producer,
 // even for temporary host data: a reducer may retain a query result in its draft.
-function tacticalInputs(extras:Inputs,life:LifeState|undefined):DomainInputs{
-  const rows=(extras.attacks??extras.encounters??[]) as readonly TacticalLock[];
+function tacticalInputs(extras:Inputs,domains:Inputs):DomainInputs{
+  const life=domains.life as LifeState|undefined,works=(domains.economy as EconomyState|undefined)?.works;
+  const rows=(extras.attacks??extras.encounters??[]) as readonly (TacticalLock & {assault?:boolean})[];
+  const reports=(domains.tactics as {reports:{battleId:string;result:string}[]}|undefined)?.reports;
   const catalog=extras.catalog as GameplayRules['tactics'];
   const rosters=extras.rosters as readonly Roster[]|undefined;
   const cache=new Map<string,TacticalProfile>();
@@ -30,12 +34,19 @@ function tacticalInputs(extras:Inputs,life:LifeState|undefined):DomainInputs{
     tacticalProfile:id=>{
       const existing=cache.get(id);
       if(existing)return existing;
-      const troopType=rosters?.find(r=>r.unitId===id)?.troopType;
-      if(!catalog||!troopType)return;
+      const own=rosters?.find(r=>r.unitId===id);
+      if(!catalog||!own)return;
+      const {troopType}=own;
       const techniques=catalog.techniques.map(({id,slot,commandCost,powerPermille,range})=>Object.freeze({
         id,slot,commandCost,powerPermille,troopType,atom:'damage' as const,
         distance:range==='weapon'?(troopType==='crossbow'?2 as const:1 as const):range}));
-      const person=life?.era?.commanders.find(c=>c.unitId===id)?.personId;
+      const posted=life?.era?.commanders.find(c=>c.unitId===id)?.personId;
+      const skills=posted&&life?currentTalents(life,posted):undefined;
+      const person=skills?posted:null;
+      const lock=rows.find(r=>r.attackerUnitId===id||r.targetUnitId===id);
+      const enemy=lock&&rosters?.find(r=>r.unitId===(lock.attackerUnitId===id?lock.targetUnitId:lock.attackerUnitId));
+      const field=works&&skills&&lock&&enemy?fieldTalents(skills,own,enemy,lock,
+        !!reports?.some(r=>r.battleId===lock.battleId&&r.result==='continues'),works):undefined;
       const talent=person&&life?.mentorship?trainedTalent(life.mentorship,person):undefined;
       if(person&&life?.mentorship)for(const art of officerArts(life.mentorship,person,troopType)){
         if(techniques.some(t=>t.id===art.id))throw Error('DUPLICATE_TECHNIQUE');
@@ -43,7 +54,7 @@ function tacticalInputs(extras:Inputs,life:LifeState|undefined):DomainInputs{
           troopType,atom:'damage' as const,distance:art.distance}));
       }
       const profile=Object.freeze({unitId:id,command:catalog.command,...(talent?{leadership:talent.leadership}:{}),
-        aptitude:Object.freeze({}),techniques:Object.freeze(techniques)});
+        aptitude:field?.aptitude??Object.freeze({}),techniques:Object.freeze(techniques)});
       cache.set(id,profile);
       return profile;
     }
@@ -55,7 +66,15 @@ function grants(id:string,domains:Inputs,extras:Inputs,receipts:readonly Notice[
   switch(id){
     case 'economy':{
       const treaties=domains.treaties,pending=extras.pendingAccess,lots=extras.shipments as readonly Lot[]|undefined;
+      const life=domains.life as LifeState|undefined,court=extras.court as CourtState|undefined;
+      const talents:Pick<TalentInputs,'eraTalents'>={};
+      if(life?.era&&life.mentorship&&(domains.economy as EconomyState|undefined)?.works){
+        talents.eraTalents=office=>localTalents(life,office,seat=>officeScope({...office.world,domains,
+          pendingAccess:Array.isArray(pending)?pending:[]},seat),(id,week)=>!!court?.agreements.some(a=>
+            a.monthIndex===Math.floor(week/4)&&(a.a===id||a.b===id)));
+      }
       return {
+        ...talents,
         ...(gameplay?.policy?{policy:gameplay.policy}:{}),
         tradeRight:(a,b,week,roads,alliance)=>tradeRight(treaties,a,b,week,roads,alliance),
         accessPending:cityId=>pending!==undefined&&(!Array.isArray(pending)||pending.includes(cityId)),
@@ -122,7 +141,7 @@ function grants(id:string,domains:Inputs,extras:Inputs,receipts:readonly Notice[
         }
       };
     }
-    case 'tactics':return tacticalInputs(extras,domains.life as LifeState|undefined);
+    case 'tactics':return tacticalInputs(extras,domains);
     default:return {};
   }
 }

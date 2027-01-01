@@ -16,6 +16,12 @@ const faction = computed(() => table.value?.atlas.factions.find(f => f.id === ta
 const people = ref<Person[]>([]);
 const year = computed(() => (ui.atlas.value?.year ?? 184) + Math.floor(((ui.atlas.value?.month ?? 2) - 1 + Math.floor((game.value?.week ?? 0) / 4)) / 12));
 const help = ref<HTMLDialogElement>();
+const picker = ref<HTMLInputElement>();
+function selected() {
+  const file = picker.value?.files?.[0];
+  if (picker.value) picker.value.value = '';
+  if (file) void ui.transfer(file);
+}
 let timer: number, poll: number;
 onMounted(() => {
   void ui.restore();
@@ -55,6 +61,10 @@ function leave(menu: boolean) {
       <nav>
         <HistoryBook v-if="game?.history" :history="game.history"/>
         <HeroBook v-else-if="!table?.historical && people.length" :year="year" :people="people"/>
+        <template v-if="!standalone && game && !table?.multiplayer">
+          <button :disabled="!ui.canExport.value" :title="draft.length ? '请先确认或移除草稿' : '下载完整私人世界，请勿分享'" @click="ui.transfer()">导出存档</button>
+          <button :disabled="busy || ui.uncertain.value" @click="picker?.click()">导入存档</button>
+        </template>
         <button @click="help?.showModal()">指引</button>
         <button v-if="table" :disabled="busy" @click="leave(false)">大厅</button>
         <button v-if="!standalone" data-action="menu" :disabled="busy" @click="leave(true)">主菜单</button>
@@ -62,7 +72,8 @@ function leave(menu: boolean) {
     </header>
     <div v-if="error" class="notice" role="status">{{ error }} <button :disabled="busy" @click="ui.restore()">{{ table ? '同步原局' : '重试恢复' }}</button></div>
     <Board v-if="table && game" :key="table.code + ':' + table.seat" :ui="ui" :table="table" :game="game" :seat-name="faction?.name ?? table.seat" @lobby="leave(false)"/>
-    <Lobby v-else :ui="ui"/>
+    <Lobby v-else :ui="ui" :local="!standalone" @import-save="picker?.click()"/>
+    <input v-if="!standalone" ref="picker" hidden type="file" accept=".json,application/json" aria-label="选择单机存档" @change="selected"/>
     <dialog ref="help" aria-label="初入乱世">
       <h2>初入乱世</h2>
       <p>一 · 选择势力。单机即刻开始，联机由房主开局。再次进入会尝试恢复本浏览器的席位。</p>
@@ -104,6 +115,7 @@ body:has(.dynasty.playing) { overflow:hidden; }
 .court h1 { font-size:clamp(19px,2vw,32px); letter-spacing:.08em; }
 .court h1 span { font-size:19px; border:3px double #f4bc85; padding:3px; background:#913b29; }
 .court nav,.court .calendar { display:flex; align-items:center; gap:6px; }
+.court nav { flex-wrap:wrap; }
 .court .calendar { gap:clamp(8px,1.8vw,30px); flex-wrap:wrap; font-size:clamp(15px,1.2vw,19px); }
 .calendar strong { font-family:var(--brush); font-size:1.18em; }
 .calendar .urgent { color:#ffab8a; }

@@ -35,7 +35,9 @@ export function report(b:Briefing,c:Catalog,history?:Front['history'],mentorship
     const trip=war.transits.find(x=>x.unitId===u.id),siege=war.fronts.find(x=>x.unitId===u.id);
     const duty=assault?`攻${name(assault.cityId)} · 破门巷战 ${assault.round} 轮`:active?'交战中':trip?`行军至${name(trip.toCityId)}`:
       siege?`围困${name(siege.cityId)}`:u.troopCount?'驻防':'离队';
-    const status=standing?.templates.has(u.id)?`${duty} · 方针：${standing.label(u.id)}`:duty;
+    const officer=mentorship?.commanders.find(p=>p.unitId===u.id);
+    const skills=officer?[...new Set([officer.teachableSkill,officer.skill].filter(Boolean))].join('、'):'';
+    const status=(standing?.templates.has(u.id)?`${duty} · 方针：${standing.label(u.id)}`:duty)+(skills?` · 在任特技：${skills}`:'');
     return {id:u.id,city:u.cityId,name:force(u.id),troops:u.troopCount,morale:u.morale,type:troop[type],wounded,routed:u.routed,dead,status};
   });
   // A unit's current officer cannot be credited with a predecessor's battles.

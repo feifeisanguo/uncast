@@ -70,7 +70,7 @@ function weekly(b:Briefing,c:Catalog,add:Add){
     if(row.care)add({...ref,group:'军务',name:'救治收拢',hint:'恢复有资格的离队批次，就绪后另周归队。'},h=>({...h,kind:'recover',unitId:unit}));
     if(!troopCount||!morale)continue;
     if(row.rest)add({...ref,group:'军务',name:'休整',hint:`整周休整，预计 ${row.rest} 金。`},h=>({...h,kind:'rest',unitId:unit}));
-    if(row.train)add({...ref,group:'军务',name:'训练',hint:`校场整训，预计 ${row.train} 金。`},h=>({...h,kind:'train',unitId:unit}));
+    if(row.train)add({...ref,group:'军务',name:'训练',hint:`校场整训，预计 ${row.train} 金。`+((b.view.domains.economy as {works?:unknown}).works?'本将有「训练」且本城合资格，完成后返一成（向下取整）。':'')},h=>({...h,kind:'train',unitId:unit}));
     for(const {id:target} of b.view.cities){
       const trip=travel(city,target);
       if(!trip)continue;

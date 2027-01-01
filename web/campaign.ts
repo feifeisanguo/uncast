@@ -31,3 +31,9 @@ export interface Front {
 export interface Table {historical?:true;code:string; host:boolean; seat:string; multiplayer:boolean; players:{seat:string; name:string}[]; atlas:Gazette; game:Front|null}
 export type CampaignRequest = {op:'catalog'|'register'} | {op:'create'; seat:string; name:string; multiplayer:boolean; historical?:true} | {op:'join'; code:string; seat:string; name:string} | {op:'peek'; code:string} | {op:'view'|'start'} | {op:'lock'; window:string; orders:PickOrder[]};
 export interface CampaignResponse { people?:import('./person.ts').Person[]; atlas?:Gazette; seats?:string[]; table?:Table; error?:string }
+
+// Separate local-only attachment endpoint. Never expose a checkpoint in a Table.
+export const savePath = '/api/campaign/save';
+export const saveVersion = 'campaign.1';
+export const maxSaveBytes = 64 * 1024 * 1024;
+export type SaveRequest<File = unknown> = { op:'export'; code:string; window:string } | { op:'import'; replace:string|null; file:File };

@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 import type { CampaignRequest, CampaignResponse, Front, Gazette, PickOrder, Table } from '../web/campaign.ts';
+import { maxSaveBytes, savePath, saveVersion, type SaveRequest } from '../web/campaign.ts';
 import { parsePluginJson } from './loader.ts';
 
 export const headers = {
@@ -24,9 +25,9 @@ export function sessionToken(request: Request, cookie: string): string | undefin
 
 type Body = Record<string, unknown>;
 const record = (value: unknown): value is Body => !!value && typeof value === 'object' && !Array.isArray(value);
-export async function postJson(request: Request): Promise<Body | null> {
+export async function postJson(request: Request, limit = 4096): Promise<Body | null> {
   const h = request.headers, size = h.get('content-length');
-  if (!size || !/^\d{1,5}$/.test(size) || Number(size) > 4096 || h.has('transfer-encoding') || h.has('content-encoding') ||
+  if (!size || !/^\d{1,8}$/.test(size) || Number(size) > limit || h.has('transfer-encoding') || h.has('content-encoding') ||
     !/^application\/json(?:;\s*charset=utf-8)?$/i.test(h.get('content-type') ?? '')) return null;
   try {
     const data = await request.arrayBuffer();
@@ -39,8 +40,11 @@ export async function postJson(request: Request): Promise<Body | null> {
 interface Game {
   view(seat: string, now: number): Front;
   lock(seat: string, window: string, orders: PickOrder[], now: number): Front;
+  // Optional for non-persistent hosts; missing capabilities fail closed.
+  save?(name: string): unknown;
 }
 export interface Dynasty {
+  restore?(file: unknown): Game;
   atlas: Gazette;
   people?: import('../web/person.ts').Person[];
   start(seats: string[], multiplayer: boolean, now: number): Game;
@@ -90,6 +94,20 @@ function parse(body: Body): CampaignRequest | null {
   }
 }
 
+type SaveFile = { historical: boolean; seat: string; name: string };
+type SaveInput = SaveRequest<SaveFile>;
+function parseSave(body: Body, bytes: number): SaveInput | null {
+  const { op, code, window, replace, file } = body;
+  if (op === 'export' && bytes <= 4096 && exact(body, 'op', 'code', 'window') &&
+    typeof code === 'string' && codePattern.test(code) && text(window, 128)) return { op, code, window };
+  if (op !== 'import' || !exact(body, 'op', 'replace', 'file') ||
+    !(replace === null || (typeof replace === 'string' && codePattern.test(replace))) || !record(file) ||
+    !exact(file, 'version', 'historical', 'seat', 'name', 'archive', 'turns', 'checksum') ||
+    file.version !== saveVersion || typeof file.historical !== 'boolean' || !text(file.seat, 128) ||
+    !text(file.name, 20) || file.name.trim() !== file.name) return null;
+  return { op, replace, file: file as SaveFile };
+}
+
 export const campaignPath = '/api/campaign';
 function reply(data: CampaignResponse, status = 200, cookie?: string) {
   return Response.json(data, { status, headers: cookie ? { ...headers, 'set-cookie': cookie } : headers });
@@ -109,7 +127,7 @@ export function createCommons({ load = loadCampaign, clock = Date.now, maxRooms 
   const rooms = new Map<string, Room>();
   let loading: Promise<Dynasty> | undefined, historical: Promise<Dynasty> | undefined, lastTime = 0;
 
-  function apply(dynasty: Dynasty, input: CampaignRequest, cookie: string, token: string | undefined) {
+  function apply(dynasty: Dynasty, input: CampaignRequest | SaveInput, cookie: string, token: string | undefined) {
     const now = lastTime = Math.max(lastTime, Math.floor(clock()));
     const { atlas } = dynasty;
     let binding: { room: Room; player: Player } | undefined;
@@ -133,6 +151,46 @@ export function createCommons({ load = loadCampaign, clock = Date.now, maxRooms 
         ...(room.historical ? {historical:true} : {}),
       };
       return reply({ table: data }, 200, fresh ? `${cookie}=${player.token}; Path=${campaignPath}; HttpOnly; SameSite=Strict` : undefined);
+    }
+    if (input.op === 'export') {
+      if (!binding || binding.room.multiplayer || binding.room.code !== input.code) return campaignError(403);
+      const { room, player } = binding, game = room.game;
+      if (!game?.save || room.players.length !== 1) return campaignError(403);
+      const front = game.view(player.seat, now);
+      if (front.window !== input.window || (front.locked && front.phase !== 'end') ||
+        front.phase === 'paused' || front.phase === 'waiting')
+        return reply({ error: '进度尚未确认，请同步原局后再导出。' }, 409);
+      const data = JSON.stringify(game.save(player.name));
+      if (Buffer.byteLength(data) > maxSaveBytes) return reply({ error: '存档已超过可恢复的大小上限。' }, 413);
+      const filename = `uncast-${room.historical ? 'historical' : 'yellow'}-${saveVersion}-w${front.week}.json`;
+      const response = new Response(data, { headers: { ...headers, 'content-type': 'application/json',
+        'content-disposition': `attachment; filename="${filename}"` } });
+      room.last = now;
+      return response;
+    }
+    if (input.op === 'import') {
+      if (binding?.room.multiplayer) return reply({ error: '无法替换联机席位。' }, 403);
+      if ((binding?.room.code ?? null) !== input.replace)
+        return reply({ error: '当前绑定已变化，请同步后再确认替换。' }, 409);
+      if (!binding && rooms.size >= maxRooms) return reply({ error: '房间已满，请稍后重试。' }, 503);
+      const { seat, name, historical } = input.file;
+      if (!dynasty.restore || !atlas.factions.some(f => f.id === seat && f.playable !== false)) return campaignError(400);
+      const code = crypto.getRandomValues(new Uint8Array(16)).toHex().toUpperCase();
+      if (rooms.has(code)) return campaignError(503);
+      const player = { seat, name, token: crypto.randomUUID() };
+      let room: Room, response: Response;
+      try {
+        const game = dynasty.restore(input.file);
+        room = { code, multiplayer: false, players: [player], game, last: now, dynasty, historical };
+        response = table(room, player, game.view(seat, now), true);
+      } catch (error) {
+        return reply({ error: error instanceof Error && error.message === 'RULESET_MISMATCH'
+          ? '存档版本、模式或规则锁不匹配。' : '存档校验失败，文件损坏或进度无效。' }, 400);
+      }
+      // Publish only after restore, seat projection and response serialization all succeeded.
+      if (binding) rooms.delete(binding.room.code);
+      rooms.set(code, room);
+      return response;
     }
     if (input.op === 'create' || input.op === 'join') {
       const { seat, name } = input;
@@ -186,11 +244,14 @@ export function createCommons({ load = loadCampaign, clock = Date.now, maxRooms 
     if (request.headers.get('origin') !== base) return campaignError(403);
     const cookie = `campaign_session_${port}`, token = sessionToken(request, cookie);
     if (token !== undefined && !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(token)) return campaignError(403);
-    const body = await postJson(request), input = body && parse(body);
-    if (!input) return campaignError(400);
+    const saving = request.url === base + savePath;
+    if (saving && (new URL(base).hostname !== '127.0.0.1' || !sameOrigin(request, base))) return campaignError(403);
+    const body = await postJson(request, saving ? maxSaveBytes + 4096 : 4096);
+    const input = body && (saving ? parseSave(body, Number(request.headers.get('content-length'))) : parse(body));
+    if (!input) return saving ? reply({ error: '存档格式、版本或大小不正确。' }, 400) : campaignError(400);
     try {
       const root=join(import.meta.dir,'..');
-      if(input.op==='create' && input.historical){
+      if((input.op==='create' && input.historical) || (input.op==='import' && input.file.historical)){
         if(load!==loadCampaign)return campaignError(400);
         historical ??= import('./dynasty.ts').then(m=>m.loadDynasty(root,'historical'))
           .catch(error=>{historical=undefined;throw error;});

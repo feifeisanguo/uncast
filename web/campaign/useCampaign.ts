@@ -1,6 +1,7 @@
 import { computed, ref, shallowRef } from 'vue';
 import type { CampaignRequest, CampaignResponse, Gazette, PickOrder, Table } from '../campaign.ts';
 import { canEdit, conflict, initialAmount, orderIndex, orderLimit, retainOrders, validAmount } from './orders.ts';
+import { downloadSave, readSave, uploadSave } from './save.ts';
 
 const absentSeat='本浏览器暂无可恢复的席位，请新开或加入房间。';
 type Send = (body: CampaignRequest) => Promise<CampaignResponse>;
@@ -32,6 +33,9 @@ export function useCampaign(send: Send = postCampaign) {
     return !!g && editable.value && (g.phase !== 'choice' || draft.value.length === 1)
       && retainOrders(g, draft.value).length === draft.value.length;
   });
+  // Leaving for the lobby does not clear the HttpOnly binding.
+  const binding = shallowRef<Pick<Table, 'code' | 'multiplayer'> & { window?: string }>();
+  const canExport = computed(() => !!binding.value?.window && !busy.value && !uncertain.value && !draft.value.length);
   let epoch = 0;
   let reading = false;
   let received = 0;
@@ -51,6 +55,8 @@ export function useCampaign(send: Send = postCampaign) {
         error.value = '可用命令有变，已移除失效项，请重新核对。';
       }
     }
+    binding.value = { code: next.code, multiplayer: next.multiplayer,
+      ...(!next.multiplayer && g && (!g.locked || g.phase === 'end') ? { window: g.window } : {}) };
     table.value = next;
     atlas.value = next.atlas;
     received = Date.now();
@@ -69,6 +75,10 @@ export function useCampaign(send: Send = postCampaign) {
     if (busy.value) return;
     ++epoch;
     reading = false;
+    if (uncertain.value && binding.value) {
+      const { code, multiplayer } = binding.value;
+      binding.value = { code, multiplayer };
+    }
     table.value = undefined;
     peeked.value = undefined;
     draft.value = [];
@@ -88,6 +98,7 @@ export function useCampaign(send: Send = postCampaign) {
       if (!poll || uncertain.value || result.table?.game?.window !== game.value?.window) error.value = '';
       if (result.error) {
         error.value = result.error;
+        if (result.error === absentSeat) binding.value = undefined;
         if (table.value) uncertain.value = true;
         else uncertain.value = false;
       } else if (result.table) accept(result.table);
@@ -197,7 +208,36 @@ export function useCampaign(send: Send = postCampaign) {
     if (!g || !ready.value || g.window !== expected) return;
     return perform({ op: 'lock', window: expected, orders: draft.value.slice() });
   }
-  return { table, atlas, game, busy, uncertain, error, draft, seconds, peeked, editable, ready,
+  async function transfer(file?: File) {
+    const old = binding.value;
+    if (busy.value || old?.multiplayer || (file ? uncertain.value : !canExport.value)) return;
+    ++epoch;
+    busy.value = true;
+    reading = false;
+    error.value = '';
+    let submitted = false;
+    try {
+      if (!file) {
+        const result = await downloadSave(old!.code, old!.window!);
+        error.value = result.error ?? '';
+        return;
+      }
+      const raw = await readSave(file);
+      if (!window.confirm(old ? '导入成功将替换本浏览器的单机席位，旧局和未确认操作将丢失。请先导出需要保留的进度。确认替换？'
+        : '将从文件恢复原剧本与原席位，建立新的单机房间。确认导入？')) return;
+      submitted = true;
+      const result = await uploadSave(raw, old?.code ?? null);
+      if (result.error) { error.value = result.error; return; }
+      if (!result.table?.game || result.table.multiplayer || result.table.code === old?.code) throw Error();
+      accept(result.table);
+      peeked.value = undefined;
+    } catch (reason) {
+      if (submitted) uncertain.value = true;
+      error.value = submitted ? '导入回执未确认，请同步后再操作。' : file && reason instanceof Error
+        ? reason.message : '导出失败，请同步本机单机进度后再试。';
+    } finally { busy.value = false; }
+  }
+  return { table, atlas, game, busy, uncertain, error, draft, seconds, peeked, editable, ready, binding, canExport, transfer,
     tick, lobby, refresh, restore, peek, enter, start, add, choose, remove, lock };
 }
 export type CampaignUI = ReturnType<typeof useCampaign>;

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import type { CampaignUI } from './useCampaign.ts';
-const { ui } = defineProps<{ ui: CampaignUI }>();
+const { ui, local } = defineProps<{ ui: CampaignUI; local: boolean }>();
+const emit = defineEmits<{ importSave: [] }>();
 const { atlas, table, busy, peeked, uncertain } = ui;
 const modes = { solo: '单机开局', host: '创建房间', join: '加入房间' };
 const mode = ref<keyof typeof modes>('solo');
@@ -37,6 +38,13 @@ const capital = (id:string) => atlas.value?.cities.find(c => c.id === id)?.name 
     </section>
     <section v-else-if="atlas" class="hall">
       <div class="modes"><button v-for="(label,key) in modes" :key="key" :aria-pressed="mode === key" :disabled="busy" @click="mode = key">{{ label }}</button></div>
+      <template v-if="local && mode === 'solo' && !ui.binding.value?.multiplayer">
+        <small>重启服务前请导出。存档包含完整私人世界，请勿分享；导入按文件恢复剧本和席位。</small>
+        <div class="modes">
+          <button v-if="ui.binding.value" :disabled="!ui.canExport.value" @click="ui.transfer()">导出存档</button>
+          <button :disabled="busy || uncertain" @click="emit('importSave')">导入存档</button>
+        </div>
+      </template>
       <label v-if="mode!=='join'">剧本规则
         <select v-model="historical" :disabled="busy" aria-label="剧本规则">
           <option :value="true">历史长局 · 三十年（试验）</option>

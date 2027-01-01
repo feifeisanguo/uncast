@@ -87,7 +87,8 @@ test('ECO-014 / W0: 真实月令研习、移驻、造走舸、同城调舰，始
   expect(worksPanel(c.game)!.issued[0]?.unit.name).toBe('何仪');
   c.next();c.next();
   expect(c.game.phase).toBe('month');
-  expect(worksPanel(c.game)!.active).toMatchObject({id:'boat2',progress:100,cost:150});
+  // 张角在职「文化」使进阶原研每周 30 而非 25；第二月四周累计 120。
+  expect(worksPanel(c.game)!.active).toMatchObject({id:'boat2',progress:120,cost:150});
   expect(worksPanel(c.game)!.study).toEqual([]);
 });
 

@@ -4,6 +4,7 @@ import { watchWeb, webAssets } from './web-assets.ts';
 import { parseArgs } from 'node:util';
 import { parseScript } from '../protocol/validate.ts';
 import type { ReliefOrder, ReliefRestart } from '../web/contract.ts';
+import { maxSaveBytes, savePath } from '../web/campaign.ts';
 import { createReplayCatalog } from './atlas.ts';
 import { campaignError, campaignPath, createCommons, headers, postJson, sameOrigin, sessionToken, type CommonsOptions } from './commons.ts';
 import { createMandateDesk } from './mandate-desk.ts';
@@ -75,7 +76,7 @@ export async function createReliefApp({ maxSessions = 128, engine, commons }: Op
     if (remote !== host || !sameOrigin(request, base)) {
       return new URL(request.url).pathname === campaignPath ? campaignError(403) : denied();
     }
-    if (path === campaignPath) return campaign(request, base, port);
+    if (path === campaignPath || path === savePath) return campaign(request, base, port);
     if (!path.startsWith('/api/')) {
       const file = (await webAssets()).get(path);
       if (!file) return invalid(404);
@@ -152,10 +153,12 @@ export async function startReliefServer(port = 5173, options: Options = {}) {
   if (!Number.isSafeInteger(port) || port < 0 || port > 65535) throw Error('INVALID_PORT');
   const handle = await createReliefApp(options);
   return Bun.serve({
-    // Reject oversized JSON in postJson before reading it; reserve Bun's bare
-    // transport-level 413 for much larger requests, not the API's 4 KiB boundary.
-    hostname: host, port, development: false, maxRequestBodySize: 1024 * 1024, idleTimeout: 10,
-    fetch(request, server) { return handle(request, server.port!, server.requestIP(request)?.address ?? null); },
+    // Only the local import envelope may exceed the normal 4 KiB JSON limit.
+    hostname: host, port, development: false, maxRequestBodySize: maxSaveBytes + 8192, idleTimeout: 10,
+    fetch(request, server) {
+      if (request.method === 'POST' && new URL(request.url).pathname === savePath) server.timeout(request, 255);
+      return handle(request, server.port!, server.requestIP(request)?.address ?? null);
+    },
     error: unavailable,
   });
 }

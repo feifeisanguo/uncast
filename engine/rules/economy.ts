@@ -3,12 +3,15 @@ import type { EraData, EraGear } from '../../protocol/era.ts';
 import type { ScenarioData } from '../../protocol/plugin.ts';
 import { createWorks, eraEquipment, worksView, type EraWorks } from './era-works.ts';
 import { verifyRoster } from './roster.ts';
+import type { TalentInputs, localTalents } from './era-talents.ts';
 import type { City, Genesis, Seat } from '../../protocol/model.ts';
 import { specs } from '../../protocol/domains/economy.ts';
 import { defensePermille, initialPolicies, isPolicy, type CityPolicy } from './policy.ts';
 import { canonical, compare } from '../core/canonical.ts';
 import { battleFacts } from '../domain/battle-facts.ts';
 
+type Talents=ReturnType<typeof localTalents>;
+const talents=(ctx:Context)=>(ctx.states as TalentInputs).eraTalents?.(ctx);
 type Asset = 'gold' | 'grain';
 type Stock = Record<Asset, number>;
 type Account = Stock & { id:string };
@@ -421,7 +424,7 @@ function study(s:EconomyState,ctx:Context,factionId:string,a:Params) {
   t.method=method;
   t.cost=rate(t.baseCost,t.restudy ? get(t.restudyPermille,'missingStudyBasis') : multiplier);
 }
-function advanceTech(s:EconomyState,ctx:Context,events:Notice[]) {
+function advanceTech(s:EconomyState,ctx:Context,events:Notice[],local?:Talents) {
   const week=ctx.weekIndex;
   for (const e of ctx.events) {
     if (s.works || e.ledger!=='information') continue;
@@ -458,7 +461,8 @@ function advanceTech(s:EconomyState,ctx:Context,events:Notice[]) {
   }
   for (const t of orderedTech(s)) {
     if (!t.method || t.unlockedWeek!==null || week<t.pausedUntil) continue;
-    if (t.method!=='trade') t.progress=Math.min(t.cost,integer(t.progress+t.studyPerWeek));
+    const bonus=t.method==='original' && t.requires.length ? local?.study(t.factionId)??0 : 0;
+    if (t.method!=='trade') t.progress=Math.min(t.cost,integer(t.progress+t.studyPerWeek+bonus));
     const ready=t.method==='original' || week>=t.sourceWeekIndex+get(t.minLagWeeks,'missingStudyBasis');
     const unlocked=ready && t.progress>=t.cost && t.requires.every(id=>node(s,t.factionId,id)!.unlockedWeek!==null);
     if (unlocked) t.unlockedWeek=week;
@@ -793,6 +797,7 @@ function act(s:EconomyState,ctx:Context,o:Action,events:Notice[],month:number):n
         check(cohorts?.length && cohorts.every(c=>c.training<40 && c.battleCount<2),'invalidClaim');
         actual='recruit'; reported='elite';
       } else reported=rate(actual,integer(a.ratePermille as number,'invalidClaim',1100,1400));
+      check(!s.works || !talents(ctx)?.exposes(unit.cityId),'invalidClaim');
       emit(events,'falseReportFiled',{unitId:unit.id,claim:a.claim,seatId:seat.id,actual,reported,intentId},'information');
       break;
     }
@@ -820,11 +825,43 @@ function act(s:EconomyState,ctx:Context,o:Action,events:Notice[],month:number):n
   }
   return 0;
 }
-function heartbeat(s:EconomyState,ctx:Context,month:number,events:Notice[]) {
+// Separate from both the M4 production plan and the kernel's gross service
+// charge. Each supplement has one stock posting, book posting and net delta.
+function settleTalents(s:EconomyState,ctx:Context,local:Talents,events:Notice[]) {
+  let gold=0,food=0;
+  function credit(cityId:string,amount:number,grain:number) {
+    const c=editCity(ctx.world,cityId);
+    c.gold=integer(c.gold+amount);c.grain=integer(c.grain+grain);
+    post(s,cityKey(cityId),'gold',amount);post(s,cityKey(cityId),'grain',grain);
+    gold=integer(gold+amount);food=integer(food+grain);
+    return c;
+  }
+  if (ctx.phase==='W5') for (const e of ctx.events) {
+    if (e.ledger!=='material' || e.kind!=='trained') continue;
+    const {unitId,paid}=e.data as {unitId:string;paid:number};
+    const refund=local.refund(unitId,paid);
+    if (!refund) continue;
+    const cityId=get(ctx.world.units.find(u=>u.id===unitId),'unbalancedLedger').cityId;
+    credit(cityId,refund,0);
+    emit(events,'trainingRebate',{cityId,unitId,refund});
+  }
+  if (ctx.phase==='C2') for (const {id:cityId} of ctx.world.cities) {
+    const bonus=local.harvest(cityId);
+    if (!bonus.gold && !bonus.grain && !bonus.security && !bonus.morale) continue;
+    const c=credit(cityId,bonus.gold,bonus.grain);
+    c.citySecurity=Math.min(100,c.citySecurity+bonus.security);
+    c.cityMorale=Math.min(100,c.cityMorale+bonus.morale);
+    emit(events,'localHarvest',{cityId,gold:bonus.gold,grain:bonus.grain,citySecurity:c.citySecurity,cityMorale:c.cityMorale});
+  }
+  return {gold,food};
+}
+function heartbeat(s:EconomyState,ctx:Context,month:number,events:Notice[],delta:NonNullable<Result<EconomyState>['delta']>) {
   const {phase,world:w,weekIndex}=ctx;
   if (s.lastTick[phase]===weekIndex) return 0;
   let people=0;
   observe(s,ctx);
+  const local=s.works && (phase==='W5' || phase==='C2') ? talents(ctx) : undefined;
+  if (local) Object.assign(delta,settleTalents(s,ctx,local,events));
   switch (phase) {
     case 'M0':
       for (const m of s.markets) {
@@ -860,7 +897,7 @@ function heartbeat(s:EconomyState,ctx:Context,month:number,events:Notice[]) {
       break;
     }
     case 'W5':
-      advanceTech(s,ctx,events);
+      advanceTech(s,ctx,events,local);
       if (s.works) settleEquipment(s.works,w,events);
       break;
     case 'C1':
@@ -889,7 +926,7 @@ function heartbeat(s:EconomyState,ctx:Context,month:number,events:Notice[]) {
 }
 function apply(state:EconomyState,ctx:Context,order:Action|null):Result<EconomyState> {
   const events:Notice[]=[], month=Math.floor(ctx.weekIndex/4);
-  let gold=0,people=0;
+  const delta:NonNullable<Result<EconomyState>['delta']>={gold:0,people:0};
   try {
     if (order) {
       const key=canonical([order.seatId,order.intentId]),payload=canonical(order);
@@ -897,10 +934,10 @@ function apply(state:EconomyState,ctx:Context,order:Action|null):Result<EconomyS
       check(!previous || previous.payload===payload,'ID_CONFLICT');
       if (previous) return {state,events};
       check(state.lastTick[ctx.phase]!==ctx.weekIndex,'phaseClosed');
-      gold=act(state,ctx,order,events,month);
+      delta.gold=act(state,ctx,order,events,month);
       state.receipts.push({key,payload});
-    } else people=heartbeat(state,ctx,month,events);
-    return {state,events,delta:{gold,people}};
+    } else delta.people=heartbeat(state,ctx,month,events,delta);
+    return {state,events,delta};
   } catch (err) {
     if (!(err instanceof Rejection)) throw err;
     return {state,events:[],reject:err.message};
