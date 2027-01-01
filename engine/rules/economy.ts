@@ -3,6 +3,7 @@ import type { EraData, EraGear } from '../../protocol/era.ts';
 import type { ScenarioData } from '../../protocol/plugin.ts';
 import { createWorks, eraEquipment, worksView, type EraWorks } from './era-works.ts';
 import { verifyRoster } from './roster.ts';
+import { navalOrder, navyView, portBlocked, tickNavy, type Dock, type Navy, type Posting } from './navy.ts';
 import type { TalentInputs, localTalents } from './era-talents.ts';
 import type { City, Genesis, Seat } from '../../protocol/model.ts';
 import { specs } from '../../protocol/domains/economy.ts';
@@ -40,6 +41,7 @@ type Tech = {
 type Material = {factionId:string;nodeId:string;sourceId:string;weekIndex:number;method:string};
 export interface EconomyState {
   works?:EraWorks;
+  navy?:Navy;
   policies:CityPolicy[];
   accounts:Account[]; book:Account[]; charges:Quote[]; loans:Loan[]; claims:Claim[]; vouchers:Voucher[];
   population:{cityId:string;expected:number;flowIds:string[]}[];
@@ -92,7 +94,7 @@ function init(world:Frame):EconomyState {
     policies:initialPolicies(world),grants:grants(world),tech:[],materials:[],usedRights:[],receipts:[],lastTick:{},transit:[],holds:[],pendingResidents:[],delivered:[],losses:[]};
 }
 
-export { eraEquipment };
+export { eraEquipment, portBlocked };
 export function initializeEraWorks(s:EconomyState,world:Frame,scenario:ScenarioData,era:EraData):void {
   check(!s.works && !s.tech.length && !Object.keys(s.lastTick).length && !s.receipts.length,'eraAlreadyInitialized');
   const works=createWorks(world,scenario,era);
@@ -535,6 +537,12 @@ function observe(s:EconomyState,ctx:Context) {
       s.delivered.push(id);
       if (d.asset==='grain') crossZone(s,from,to,n);
     }
+    // C1 transfers wages from the city to the personal purse. C2 consumes
+    // that receipt once in the expected book, never charging the city twice.
+    if (phase==='C2' && e.kind==='careerPaid') {
+      check(!!s.works && typeof d.characterId==='string','invalidCareerPayment');
+      post(s,cityKey(cityId),'gold',-integer(d.amount as number,'invalidCareerPayment',1));
+    }
     if (phase==='W0' && e.kind==='custodyExchanged') {
       const n=integer(d.price as number);
       post(s,cityKey(unitCity(unitId)),'gold',-n);
@@ -633,7 +641,7 @@ function researchView(s:EconomyState,seat:Seat,w:Frame,inputs?:WorksInputs) {
   if (!sites.size) return {tech:[]};
   const works=worksView(s.works,tech,id=>w.units.some(u=>u.id===id && u.ownerId===seat.factionId &&
     u.troopCount>0 && sites.has(u.cityId) && worksCity(s,w,seat,inputs,u.cityId,id)));
-  return {tech:ruler(seat) ? structuredClone(tech) : [],works};
+  return {tech:ruler(seat) ? structuredClone(tech) : [],works,navy:navyView(s,w,seat,dock(s,w,seat,inputs,true))};
 }
 function worksCity(s:EconomyState,w:Frame,seat:Seat,inputs:WorksInputs|undefined,cityId:string,unitId?:string,frozen=true) {
   return allowed(w,seat,cityId) && !inputs?.accessPending?.(cityId) &&
@@ -651,9 +659,33 @@ function garrison(s:EconomyState,ctx:Context,seat:Seat,unitId:string,cityId?:str
   return u;
 }
 function onRoute(works:EraWorks,w:Frame,cityId:string,gear:EraGear) {
-  return gear.cities.includes(cityId) && works.roads.some(({from,to,kind})=>kind===gear.terrain &&
+  return !!w.roads && gear.cities.includes(cityId) && works.roads.some(({from,to,kind})=>kind===gear.terrain &&
     (from===cityId || to===cityId) && w.roads.some(r=>r.open &&
       ((r.from===from && r.to===to) || (r.from===to && r.to===from))));
+}
+function dock(s:EconomyState,w:Frame,seat:Seat,inputs:WorksInputs|undefined,frozen:boolean):Dock {
+  return {
+    access:(id,unit)=>worksCity(s,w,seat,inputs,id,unit,frozen),
+    available:(id,asset)=>available(s,w,cityKey(id),asset),
+    repairPrice:(id,base)=>rate(base,price(s,id).index),
+    canBuild:(id,gear)=>canTrain(s,city(w,id),seat.factionId,1,gear.node) && onRoute(s.works!,w,id,gear),
+  };
+}
+function posting(s:EconomyState,w:Frame):Posting {
+  return {
+    move:(from,to,asset,n)=>move(s,w,from,to,asset,n),
+    open(id) {
+      check(!s.book.some(a=>a.id===id) && !s.accounts.some(a=>a.id===id),'duplicateAccount');
+      s.accounts.push(account(id));s.book.push(account(id));
+    },
+    close(id) {
+      for (const rows of [s.accounts,s.book]) {
+        const line=get(rows.find(a=>a.id===id),'unknownAccount');
+        check(!line.gold && !line.grain,'unbalancedLedger');
+        rows.splice(rows.indexOf(line),1);
+      }
+    },
+  };
 }
 function arm(s:EconomyState,ctx:Context,seat:Seat,o:Action,events:Notice[]) {
   const works=get(s.works,'eraDisabled'),w=ctx.world;
@@ -807,6 +839,13 @@ function act(s:EconomyState,ctx:Context,o:Action,events:Notice[],month:number):n
       recover(s,w,c,a.amount as number,events,intentId);
       break;
     }
+    case 'naval': {
+      check(s.works,'eraDisabled');
+      check(worksSeat(w,seat) && o.weekIndex===ctx.weekIndex &&
+        w.cities.some(c=>worksCity(s,w,seat,ctx.states,c.id,undefined,false)),'outOfScope');
+      return navalOrder(s,ctx,o,dock(s,w,seat,ctx.states,false),posting(s,w),events,
+        (id,city)=>garrison(s,ctx,seat,id,city),check);
+    }
     case 'equip':
     case 'transferFleet': return arm(s,ctx,seat,o,events);
     case 'techNode':
@@ -862,6 +901,8 @@ function heartbeat(s:EconomyState,ctx:Context,month:number,events:Notice[],delta
   observe(s,ctx);
   const local=s.works && (phase==='W5' || phase==='C2') ? talents(ctx) : undefined;
   if (local) Object.assign(delta,settleTalents(s,ctx,local,events));
+  if (s.works && s.navy && ['W0','W1','W2','W5','C1'].includes(phase))
+    tickNavy(s,ctx,posting(s,w),events,delta);
   switch (phase) {
     case 'M0':
       for (const m of s.markets) {

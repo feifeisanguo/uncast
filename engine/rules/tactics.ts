@@ -8,6 +8,7 @@ import {components,spiritDelta,type TacticalSide} from './formation.ts';
 import type {BattleFight,BattleOutcome} from './battle.ts';
 import {pursueExit} from './pursuit.ts';
 import {borderOf} from '../domain/border.ts';
+import {artRule} from './era-arts.ts';
 
 import {moveAlong,type Part} from '../domain/movement.ts';
 export {moveAlong,movementBudget,canDeployEngine,type Tile} from '../domain/movement.ts';
@@ -87,7 +88,7 @@ export function recoverCommand(p:Pick<TacticalProfile,'command'|'leadership'|'ho
   if(!Number.isInteger(command)||command<0||command>100||leadership!==undefined&&(!Number.isInteger(leadership)||leadership<0||leadership>100))throw Error('INVALID_COMMAND');
   return Math.min(100,command+(p.formation?10:0)+(p.home?2:0)+(leadership===undefined?0:Math.floor((leadership+5)/10)+2));
 }
-export function resolveTechnique(p:TacticalProfile,id:string,parts:readonly Part[],distance:1|2){
+export function resolveTechnique(p:TacticalProfile,id:string,parts:readonly Part[],distance:1|2,wave:1|2=1){
   const t=p.techniques.find(x=>x.id===id);
   if(!t)return 'UNKNOWN_TECHNIQUE';
   if(t.atom!=='damage'||![20,40,60].includes(t.commandCost)||!Number.isSafeInteger(t.powerPermille)||t.powerPermille<0)return 'UNKNOWN_ATOM';
@@ -98,8 +99,11 @@ export function resolveTechnique(p:TacticalProfile,id:string,parts:readonly Part
   }
   const available={S:3,A:2,B:1,C:0}[p.aptitude[t.troopType]??'B'];
   if(![1,2,3].includes(t.slot)||t.slot>available||!parts.some(x=>x.id===t.troopType&&x.n>0))return 'INVALID_APTITUDE';
-  if(distance!==t.distance||distance===2&&t.troopType!=='crossbow')return 'OUT_OF_RANGE';
+  const closeVolley=distance===1&&t.effect==='volley'&&!!t.name&&
+    parts.some(x=>x.id==='crossbow'&&x.n>0&&(x.grade==='veteran'||x.grade==='elite'));
+  if((distance!==t.distance&&!closeVolley)||distance===2&&t.troopType!=='crossbow')return 'OUT_OF_RANGE';
   if(p.command<t.commandCost)return 'INSUFFICIENT_COMMAND';
+  if(closeVolley&&wave!==1||t.phases&&!t.phases.includes(wave))return 'OPENING_REQUIRED';
   const support=t.effect==='guard'||t.effect==='rally';
   return {command:p.command-t.commandCost,commandCost:t.commandCost,powerPermille:support?0:t.powerPermille,
     ...(t.effect?{effect:t.effect}:{})};
@@ -149,7 +153,8 @@ function resolveSide(s:State,ctx:Context,lock:Lock,u:Unit,i:Instruction):Tactica
   const border=borderOf(world,u.cityId,enemy.cityId);
   const distance=s.plans.find(p=>p.battleId===lock.battleId)?.tactical?.distance??
     s.reports.find(r=>r.battleId===lock.battleId)?.distance??border?.distance??1;
-  const parts=components(world.rosters.find(r=>r.unitId===u.id)!);
+  const roster=world.rosters.find(r=>r.unitId===u.id)!;
+  const parts=components(roster);
   const side:TacticalSide={};
   if(distance===2&&i.advance){
     if(!moveAlong(parts,[{terrain:border?.terrain??'plain'}]).steps.length)return 'INVALID_MOVEMENT';
@@ -160,11 +165,20 @@ function resolveSide(s:State,ctx:Context,lock:Lock,u:Unit,i:Instruction):Tactica
   if(i.operation==='technique'){
     const p=profile(s,ctx,u.id);
     if(!p)return 'UNKNOWN_TECHNIQUE';
-    const hit=resolveTechnique({...p,command:recoverCommand(p)},i.techniqueId!,parts,side.advance?1:distance);
+    const wave=sideWave(lock,u.id),range=side.advance?1:distance;
+    const hit=resolveTechnique({...p,command:recoverCommand(p)},i.techniqueId!,parts,range,wave);
     if(typeof hit==='string')return hit;
-    // The reply window sees an already settled hit. Never charge for a
-    // retroactive defense. Zero power (not hold) still records command spent.
-    if((hit.effect==='guard'||hit.effect==='rally')&&sideWave(lock,u.id)===2)return 'OPENING_REQUIRED';
+    const art=p.techniques.find(t=>t.id===i.techniqueId);
+    if(hit.effect&&art?.name){
+      const target=world.rosters.find(r=>r.unitId===enemy.id)!;
+      if(hit.effect==='volley'&&side.advance)return 'INVALID_MOVEMENT';
+      const injured=(r:typeof roster)=>r.cohorts.some(c=>c.status==='wounded'&&c.troopCount>0);
+      side.move=artRule(art.name).move({own:parts,enemy:components(target),morale:u.morale,spirit:enemy.morale,
+        wounded:injured(roster),hurt:injured(target),attacking:u.id===lock.attackerUnitId,
+        opening:wave===1,tie:lock.order==='simultaneous',continuing:s.reports.some(r=>r.battleId===lock.battleId&&r.result==='continues'),
+        terrain:border?.terrain??'plain',distance:range});
+      if(hit.effect==='volley'&&range===1)side.arrowLine=true;
+    }
     if(hit.effect)side.effect=hit.effect;
     side.commandCost=hit.commandCost;side.powerPermille=hit.powerPermille;
   }

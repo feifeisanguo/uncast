@@ -13,11 +13,20 @@ import Queue from './Queue.vue';
 import Works from './Works.vue';
 import Mentorship from './Mentorship.vue';
 import Ministers from './Ministers.vue';
+import Career from './Career.vue';
+import Household from './Household.vue';
+import Bonds from './Bonds.vue';
+import Navy from './Navy.vue';
 import { availableOffice } from '../ministers.ts';
 const props = defineProps<{ table:Table; game:Front; seatName:string; ui:CampaignUI }>();
 const emit = defineEmits<{ lobby:[] }>();
 const { city, unit, target, tab, group, choices, targets, visible, selectCity, selectUnit, all } = useSelection(() => props.game,props.table.seat,props.table.atlas.factions.find(f=>f.id===props.table.seat)?.capital);
-const tabs = computed(()=>props.game.works ? ['城池','军令','工艺','战报'] as const : ['城池','军令','战报'] as const);
+const tabs = computed(()=>{
+  const result:(typeof tab.value)[]=['城池','军令'];
+  if(props.game.works||props.game.navy)result.push('工艺');
+  if(props.game.career||props.game.household||props.game.bonds)result.push('人生');
+  result.push('战报');return result;
+});
 const open=ref(true),handle=ref<HTMLButtonElement>(),book=ref<HTMLElement>();
 const cityOnly=ref(false),query=ref(''),reportType=ref(''),find=ref('');
 const scroll=ref<HTMLDivElement>();
@@ -61,7 +70,10 @@ watch([tab,()=>city.value?.id,()=>unit.value?.id,target,group,()=>props.game.win
 watch(()=>props.game.window,()=>{
   find.value='';cityOnly.value=false;
   if(['choice','battle','end','paused'].includes(props.game.phase))open.value=true;
-  if(props.game.phase==='week'||props.game.phase==='month')tab.value='城池';
+  if(props.game.phase==='week'||props.game.phase==='month'){
+    if(props.game.career&&!props.game.career.ruling)tab.value='人生';
+    else if(!tabs.value.includes(tab.value)||!['工艺','人生'].includes(tab.value))tab.value='城池';
+  }
 });
 watch(categories,values=>{if(!values.includes(reportType.value))reportType.value='';});
 </script>
@@ -77,7 +89,7 @@ watch(categories,values=>{if(!values.includes(reportType.value))reportType.value
       <aside v-show="open" id="war-scroll" class="dossier" aria-label="战局卷轴" ref="book" tabindex="-1">
         <div class="roller" aria-hidden="true"/>
         <nav aria-label="战局面板">
-          <button v-for="t in tabs" :key="t" :aria-pressed="tab===t" @click="tab=t">{{t}}<i v-if="t==='军令' && ui.draft.value.length">{{ui.draft.value.length}}</i></button>
+          <button v-for="t in tabs" :key="t" :aria-pressed="tab===t" @click="tab=t">{{t}}<i v-if="t==='军令' && ui.draft.value.length">{{ui.draft.value.length}}</i><i v-if="t==='人生' && game.bonds?.events.length" aria-label="有待决际遇">◆</i></button>
           <button class="fold" aria-expanded="true" aria-label="收起卷轴" title="收起卷轴 · Esc" @click="toggle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 5 13 12 6 19M13 5 20 12 13 19"/></svg></button>
         </nav>
         <div ref="scroll" class="folio" tabindex="0">
@@ -88,7 +100,15 @@ watch(categories,values=>{if(!values.includes(reportType.value))reportType.value
             <Ministers v-if="game.ministers" :game="game" :ui="ui"/>
             <Mentorship v-if="city && game.mentorship" :game="game" :ui="ui" :city="city.id"/>
           </section>
-          <Works v-else-if="tab==='工艺' && game.works" :game="game" :ui="ui" :city="city?.id ?? ''"/>
+          <section v-else-if="tab==='人生'">
+            <Career v-if="game.career" :game="game" :ui="ui"/>
+            <Bonds v-if="game.bonds" :game="game" :ui="ui"/>
+            <Household v-if="game.household" :game="game" :ui="ui"/>
+          </section>
+          <section v-else-if="tab==='工艺'">
+            <Navy v-if="game.navy" :game="game" :ui="ui" :city="city?.id ?? ''"/>
+            <Works v-if="game.works" :game="game" :ui="ui" :city="city?.id ?? ''"/>
+          </section>
           <section v-else-if="tab==='军令'">
             <p v-if="!canEdit(game)">{{game.prompt}}</p>
             <template v-else>

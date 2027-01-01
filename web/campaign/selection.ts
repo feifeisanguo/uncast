@@ -2,10 +2,10 @@ import { computed, ref, watch } from 'vue';
 import type { Front } from '../campaign.ts';
 
 export function useSelection(front: () => Front, seat: string, capital = '') {
-  const cityId = ref(front().cities.some(c=>c.id===capital && c.owner===seat) ? capital : '');
+  const cityId = ref(front().career?.city ?? (front().cities.some(c=>c.id===capital && c.owner===seat) ? capital : ''));
   const unitId = ref('');
   const target = ref('');
-  const tab = ref<'城池' | '军令' | '战报' | '工艺'>('城池');
+  const tab = ref<'城池' | '军令' | '战报' | '工艺' | '人生'>(front().career?'人生':'城池');
   const group = ref('');
   const city = computed(() => front().cities.find(c => c.id === cityId.value));
   const unit = computed(() => front().units.find(u => u.id === unitId.value));
@@ -41,6 +41,7 @@ export function useSelection(front: () => Front, seat: string, capital = '') {
       if (next.phase === 'choice' || next.phase === 'battle') tab.value = '军令';
       else if (next.phase === 'end') tab.value = '战报';
     }
+    if (next.career?.city && next.career.city!==old?.career?.city)cityId.value=next.career.city;
     if (!city.value) cityId.value = (next.cities.find(c => c.owner === seat || c.military === seat) ?? next.cities[0])?.id ?? '';
     if (unitId.value && (!unit.value || unit.value.city !== cityId.value)) all();
     if (!targets.value.includes(target.value)) target.value = '';

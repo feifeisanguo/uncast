@@ -13,6 +13,7 @@ import {atPeace} from '../rules/court.ts';
 import {siegeRound} from '../rules/conquest.ts';
 import {sideWave,tactics,wavePlan,withdraw} from '../rules/tactics.ts';
 import {openRound,creditRound,finishEncounter,startEncounter} from '../rules/battle.ts';
+import {settleArts} from '../rules/era-arts.ts';
 import {components,panel} from '../rules/formation.ts';
 import {creditBatches,formationDamage,zeroCarry} from '../rules/roster.ts';
 import {pursueExit} from '../rules/pursuit.ts';
@@ -188,7 +189,7 @@ export function resolveWaves(c:Candidate,rules:CompiledRuleset,digest:Digest,eva
   for(const proposal of results.sort((a,b)=>compare(a.attack.battleId,b.attack.battleId))){
     const {attack,ai,di,ar,dr,previous,fight,plan,result}=proposal;
     const next=attack.sustain?result:null;
-    const outcome=result&&(next?result.outcome:creditRound(result));
+    const outcome=result&&settleArts(next?result.outcome:creditRound(result),plan?.tactical);
     if(outcome){
       s.units[ai]=outcome.attackerUnit;s.units[di]=outcome.defenderUnit;
       s.rosters[ar]=outcome.attacker;s.rosters[dr]=outcome.defender;
@@ -216,7 +217,8 @@ export function resolveWaves(c:Candidate,rules:CompiledRuleset,digest:Digest,eva
     for(const [target,ri,other,oi] of [[di,dr,ai,ar],[ai,ar,di,dr]] as const){
       const unit=s.units[target]!,actor=s.units[other]!;
       if(unit.morale!==0||!unit.troopCount)continue;
-      const allowed=attack.pursue&&target===di&&actor.morale>0&&actor.troopCount>0&&fight.distance===1&&outcome.defenderLoss===0;
+      const allowed=attack.pursue&&target===di&&actor.morale>0&&actor.troopCount>0&&fight.distance===1&&
+        outcome.defenderLoss===0&&!(plan?.tactical.attacker.move&&outcome.attackerCommandSpent);
       const hit=allowed?formationDamage(components(s.rosters[oi]!),components(s.rosters[ri]!),actor.morale,0,k.baseDamagePermille!,previous?.attackCarry??zeroCarry(),fight,true):null;
       const exit=pursueExit(unit,s.rosters[ri]!,hit?.loss??0,attack.battleId,actor.id,hit?.weights);
       s.units[target]=exit.unit;s.rosters[ri]=exit.roster;

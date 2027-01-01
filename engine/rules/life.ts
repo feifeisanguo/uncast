@@ -1,6 +1,9 @@
 import type { Action, Context, Domain, Frame, Notice, Result } from '../../protocol/domain.ts';
 import type { Roster, Seat, Unit } from '../../protocol/model.ts';
 import { specs } from '../../protocol/domains/life.ts';
+import { careerStep,type CareerState } from './career.ts';
+import { householdStep,type HouseholdState } from './household.ts';
+import { bondsStep,type BondsState } from './bonds.ts';
 import { canonical, compare } from '../core/canonical.ts';
 import { attrition, feed } from './domain.ts';
 import { applyAttritionToRoster, verifyRoster } from './roster.ts';
@@ -86,6 +89,9 @@ type Holding = {cityId:string;interimHolderId:string|null;contested:boolean;sinc
 type Outcome = {monthId:number;leaders:string[];status:'continuing'|'dominance'|'deadline'};
 export type LifeState = {
   era?:MinisterEra;
+  career?:CareerState;
+  household?:HouseholdState;
+  bonds?:BondsState;
   mentorship?:MentorshipState;
   lives:Life[];holdings:Holding[];moves:{characterId:string;cityId:string}[];
   deaths:{characterId:string;deathEventId:string}[];claims:{seatId:string;characterId:string}[];
@@ -707,7 +713,11 @@ function apply(previous:LifeState,ctx:Context,i:Action|null):Result<LifeState> {
   if(i) {
     const prior=previous.receipts.find(r=>r.seatId===i.seatId&&r.intentId===i.intentId);
     if(prior&&ctx.actor?.id===i.seatId) return prior.payload===canonical(i)?{state:previous,events:[]}: {state:previous,events:[],reject:'ID_CONFLICT'};
-    const reject=issue(s,ctx,i,out,edit);
+    const special=i.action==='career'||i.action==='household'||i.action==='story';
+    if(special&&(!s.era||ctx.phase!=='W0'||ctx.actor?.id!==i.seatId||ctx.weekIndex!==i.weekIndex||i.domain!=='life'))
+      return {state:previous,events:[],reject:'outOfScope'};
+    const reject=i.action==='career'?careerStep(s,ctx,i,out):i.action==='household'?householdStep(s,ctx,i,out):
+      i.action==='story'?bondsStep(s,ctx,i,out):issue(s,ctx,i,out,edit);
     if(reject) return {state:previous,events:[],reject};
     s.receipts=[...s.receipts,{seatId:i.seatId,intentId:i.intentId,payload:canonical(i)}];
     return out;
@@ -738,6 +748,7 @@ function apply(previous:LifeState,ctx:Context,i:Action|null):Result<LifeState> {
     case 'C1':
       if(s.lastClose!==ctx.weekIndex) {
         s.appointments=s.appointments.slice();s.observers=s.observers.slice();
+        if(s.household)householdStep(s,ctx,null,out);
         settleDeaths(s,ctx,events,edit);settleHoldings(s,ctx,events,edit);s.lastClose=ctx.weekIndex;
       }
       break;
@@ -746,6 +757,11 @@ function apply(previous:LifeState,ctx:Context,i:Action|null):Result<LifeState> {
       goals(s,ctx,events,edit);
       if(s.era) s.era=nextEraMonth(s.era,ctx.weekIndex);
       break;
+  }
+  if(s.career)careerStep(s,ctx,null,out,initial);
+  if(s.household&&ctx.phase==='C6')householdStep(s,ctx,null,out);
+  if(s.bonds&&['W5','C1','C6'].includes(ctx.phase)){
+    bondsStep(s,{...ctx,events:[...ctx.events,...events]},null,out);
   }
   return out;
 }

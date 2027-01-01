@@ -1,9 +1,21 @@
 import { computed, ref, shallowRef } from 'vue';
-import type { CampaignRequest, CampaignResponse, Gazette, PickOrder, Table } from '../campaign.ts';
+import type { CampaignRequest, CampaignResponse, CareerCandidate, Gazette, PickOrder, Table } from '../campaign.ts';
 import { canEdit, conflict, initialAmount, orderIndex, orderLimit, retainOrders, validAmount } from './orders.ts';
 import { downloadSave, readSave, uploadSave } from './save.ts';
 
 const absentSeat='本浏览器暂无可恢复的席位，请新开或加入房间。';
+const careerSeat = (seat: string) => typeof seat === 'string' && /^p[0-9]+$/.test(seat);
+const label = (value: unknown) => typeof value === 'string' && !!value.trim();
+function identity(person: Omit<CareerCandidate, 'seat'>) {
+  return person && label(person.name) && label(person.role) && label(person.city);
+}
+function validSeat(next: Table) {
+  const career = next.game?.career;
+  if (!careerSeat(next.seat)) return career === undefined && next.atlas.factions.some(f => f.id === next.seat && f.playable !== false);
+  // A bound session can be restored without ever opening the public picker.
+  return next.historical === true && next.multiplayer === false && next.host === true && next.players.length === 1
+    && next.players[0]?.seat === next.seat && !!career && identity(career) && typeof career.ruling === 'boolean';
+}
 type Send = (body: CampaignRequest) => Promise<CampaignResponse>;
 export const postCampaign: Send = async body => {
   const res = await fetch('/api/campaign', {
@@ -19,6 +31,7 @@ export const postCampaign: Send = async body => {
 export function useCampaign(send: Send = postCampaign) {
   const table = shallowRef<Table>();
   const atlas = shallowRef<Gazette>();
+  const careers = shallowRef<CareerCandidate[]>();
   const game = computed(() => table.value?.game);
   const busy = ref(false);
   const uncertain = ref(false);
@@ -43,7 +56,7 @@ export function useCampaign(send: Send = postCampaign) {
   function accept(next: Table) {
     const old = table.value;
     const g = next.game;
-    if (!next.atlas?.factions.some(f => f.id === next.seat) || !Array.isArray(next.players)
+    if (!Array.isArray(next.atlas?.factions) || !Array.isArray(next.players) || !validSeat(next)
         || (g !== null && (!g || ![g.cities, g.choices, g.units, g.reports].every(Array.isArray)))) throw Error();
     const same = old && old.code === next.code && old.seat === next.seat;
     if (same && old.game && (!g || g.seq < old.game.seq)) throw Error();
@@ -117,7 +130,7 @@ export function useCampaign(send: Send = postCampaign) {
 
   async function perform(request: CampaignRequest) {
     if (busy.value) return;
-    const writes = request.op !== 'catalog' && request.op !== 'peek';
+    const writes = request.op !== 'catalog' && request.op !== 'peek' && request.op !== 'careers';
     const ticket = ++epoch;
     reading = false;
     busy.value = true;
@@ -132,10 +145,17 @@ export function useCampaign(send: Send = postCampaign) {
         return;
       }
       if (request.op === 'catalog' && result.atlas) atlas.value = result.atlas;
-      else if (request.op === 'peek' && Array.isArray(result.seats)) {
+      else if (request.op === 'careers' && Array.isArray(result.careers)) {
+        const list = result.careers;
+        if (!list.every(c => identity(c) && careerSeat(c.seat) && Object.keys(c).length === 4)
+          || new Set(list.map(c => c.seat)).size !== list.length) throw Error();
+        careers.value = list;
+      } else if (request.op === 'peek' && Array.isArray(result.seats)) {
         peeked.value = { code: request.code, seats: result.seats };
       } else if (writes && result.table) {
         const g = result.table.game;
+        if ((request.op === 'create' || request.op === 'join') && request.seat !== result.table.seat) throw Error();
+        if (request.op === 'create' && (request.historical !== result.table.historical || request.multiplayer !== result.table.multiplayer)) throw Error();
         if (request.op === 'lock' && (!g || (g.window === request.window && canEdit(g)))) throw Error();
         accept(result.table);
       } else throw Error();
@@ -160,8 +180,14 @@ export function useCampaign(send: Send = postCampaign) {
     peeked.value = undefined;
     return perform({ op: 'peek', code: code.trim() });
   }
+  function loadCareers() {
+    if (!table.value && !careers.value) return perform({ op: 'careers' });
+  }
   function enter(mode: 'solo' | 'host' | 'join', seat: string, name: string, code = '', historical = false) {
-    if (table.value || uncertain.value || !name.trim() || name.trim().length > 20 || !atlas.value?.factions.some(f => f.id === seat && f.playable !== false)) return;
+    if (table.value || uncertain.value || !name.trim() || name.trim().length > 20 || !atlas.value) return;
+    if (careerSeat(seat)) {
+      if (mode !== 'solo' || historical !== true || !careers.value?.some(c => c.seat === seat)) return;
+    } else if (!atlas.value.factions.some(f => f.id === seat && f.playable !== false)) return;
     if (mode === 'join') {
       if (peeked.value?.code !== code.trim() || peeked.value.seats.includes(seat)) return;
       return perform({ op: 'join', code: code.trim(), seat, name: name.trim() });
@@ -237,7 +263,7 @@ export function useCampaign(send: Send = postCampaign) {
         ? reason.message : '导出失败，请同步本机单机进度后再试。';
     } finally { busy.value = false; }
   }
-  return { table, atlas, game, busy, uncertain, error, draft, seconds, peeked, editable, ready, binding, canExport, transfer,
+  return { table, atlas, careers, loadCareers, game, busy, uncertain, error, draft, seconds, peeked, editable, ready, binding, canExport, transfer,
     tick, lobby, refresh, restore, peek, enter, start, add, choose, remove, lock };
 }
 export type CampaignUI = ReturnType<typeof useCampaign>;

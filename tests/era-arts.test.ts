@@ -1,6 +1,6 @@
 import {expect,test} from 'bun:test';
 import type {TroopType} from '../protocol/model.ts';
-import {advanceBy,createWorld,project,restore,save,type Session} from '../engine/core/kernel.ts';
+import {advance,advanceBy,createWorld,project,restore,save,type Session} from '../engine/core/kernel.ts';
 import {domainInputs} from '../engine/core/queries.ts';
 import type {BattleOutcome} from '../engine/rules/battle.ts';
 import {eraArtEffect} from '../engine/rules/era-arts.ts';
@@ -52,7 +52,31 @@ function duel(city:string,enemy:string,operation:'attack'|'hold'|'technique',{
   return {session,round,p:profile(session,unitId)};
 }
 
-test('原表按战法名归四类，不将特技当作战法',()=>{
+test('未经改造的主剧本：蹋顿接任曹操弩军，距离一发乌丸猛射；反序与恢复一致',()=>{
+  const unitId=army('c18'),targetUnitId=army('c17'),seatId='f132',weekIndex=0;
+  function run(reverse:boolean,fire:boolean){
+    const {script}=chronicle(historical,seats);
+    script.intents.push({kind:'act',domain:'life',action:'appointGeneral',args:{unitId,personId:'742'},seatId,weekIndex,sequence:0,intentId:'post'},
+      {kind:'attack',seatId,weekIndex,sequence:1,intentId:'go',attackerUnitId:unitId,targetUnitId,sustain:true},
+      {kind:'act',domain:'tactics',action:'order',seatId,weekIndex,sequence:2,intentId:'fire',
+        args:{unitId,targetUnitId,...(fire?{operation:'technique',techniqueId:'era.742.native'}:{operation:'attack'})}});
+    if(reverse)script.intents.reverse();
+    let s=createWorld(script,historical,digest);
+    for(let n=0;n<12;n++)s=advance(s,digest,reverse?'reverse':'forward');
+    const events=s.commits[0]!.events;
+    expect(events.filter(e=>e.kind==='rejected')).toEqual([]);
+    return {s,round:events.find(e=>e.kind==='battleRound')!.data as BattleOutcome};
+  }
+  const {s,round}=run(false,true);
+  expect(round.attackerCommandSpent).toBe(40);
+  expect(round.defenderLoss).toBeGreaterThan(run(false,false).round.defenderLoss);
+  expect(profile(s,unitId).techniques.at(-1)).toMatchObject({name:'乌丸猛射',phases:[1,2],distance:2});
+  expect(run(true,true).s.commits).toEqual(s.commits);
+  const restored=restore(JSON.parse(JSON.stringify(save(s,digest))),historical,digest);
+  expect(advanceBy(restored,7,digest).commits.at(-1)).toEqual(advanceBy(s,7,digest).commits.at(-1));
+});
+
+test('原表保留四个展示分类，不将特技当作战法',()=>{
   const names=new Set(historical.register!.map(p=>p.tactic));
   expect(names.size).toBe(142);
   const groups=Map.groupBy(names,eraArtEffect);

@@ -99,6 +99,8 @@ function resolveScope(world:ScopeWorld,seat:Seat,owners:Map<string,string>,seal?
   const current=index?index.seats.get(seat.id):world.seats.find(a=>a.id===seat.id);
   if(!current||current.characterId!==seat.characterId||current.factionId!==seat.factionId||current.role!==seat.role||
      current.cityId!==seat.cityId||current.weeklyActionLimit<=0||seat.weeklyActionLimit<=0||seat.factionId==='neutral')return denied;
+  // A career posting authorizes duties through LIFE, not legacy city or unit access.
+  if((world.domains?.life as LifeState|undefined)?.career?.seatId===seat.id&&seat.role!=='ruler')return denied;
   const politics=world.domains?.politics as PoliticsState|undefined;
   const matches=(x:PoliticsState['suspended'][number])=>x.seatId===seat.id && x.factionId===seat.factionId &&
     x.characterId===(seat.characterId??seat.id);

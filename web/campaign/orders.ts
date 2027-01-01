@@ -41,7 +41,8 @@ export function orderIndex(game: Front, orders: PickOrder[], c: Choice) {
   return orders.findIndex(o => {
     if (o.id === c.id || game.phase === 'choice') return true;
     const other = game.choices.find(a => a.id === o.id);
-    if (c.group === '研习' && other?.group === '研习') return true;
+    if (c.group===other?.group && ['研习','生涯','家门'].includes(c.group))return true;
+    if(c.fleet&&c.fleet===other?.fleet)return true;
     if (c.nominee && c.nominee===other?.nominee) return true;
     if (other && c.group!=='战术方针' && other.group!=='战术方针') {
       const reserved=[other.unit,other.recipient,other.teacher];

@@ -14,11 +14,13 @@ const reads={
   war:['cities','units','rosters','seats','controls','roads','borders','randomProfile'],
 } satisfies Record<string,(keyof Frame)[]>;
 const subscriptions:Record<keyof typeof reads,readonly string[]>={
-  economy:['populationFlowVerified','recoveryOrdered','techMaterial','spyResolved','marketRolled','governed','controlSettled',
+  economy:['careerPaid','populationFlowVerified','recoveryOrdered','techMaterial','spyResolved','marketRolled','governed','controlSettled',
     'mustered','privateRecruited','serviceMoved','deliveryAccepted','custodyExchanged','rejoined','trained','rested','dispatched',
     'delivered','produced','fed','stockLost','stockReserved','stockReleased','payrollVerified','battleResolved','battleRound','unitExited'],
   intel:['incidentOpened','evidenceFrozen','falseReportFiled','diversionPosted','paymentPosted','payrollVerified','governed'],
-  life:['strategyRoll','pathDeadline','successionEligible','battleRound','battleResolved','lifeSuspensionChanged','meritPosted','seasonFactConfirmed','cityContested'],
+  life:['strategyRoll','pathDeadline','successionEligible','battleRound','battleResolved','lifeSuspensionChanged','meritPosted','seasonFactConfirmed','cityContested',
+    'fed','delivered','mustered','controlSettled','trained','mentorshipStarted','mentorshipCompleted','mentorshipInterrupted',
+    'generalAppointed','ministerAppointed','ministerDismissed','unitExited','forceAdmitted','careerPaid','lifeArchived','successionResolved','gearEquipped','fleetTransferred','cityTaken'],
   politics:['meritConfirmed','meritPosted','chargeConfirmed','outcomeConfirmed','governed'],
   tactics:['battleResolved','battleRound','battleEnded','unitExited'],
   treaties:['battleResolved','battleRound','forceAdmitted','roadChanged'],
@@ -32,7 +34,7 @@ const grants={
   apply:reads,
   init:{economy:['cities','seats','controls','roads'],intel:['seats'],life:['cities','seats'],politics:['cities','seats','controls'],
     registry:[],tactics:[],treaties:[],war:[]},
-  view:{economy:['cities','controls','units','seats'],intel:['cities','seats','controls'],life:['seats'],politics:['cities','controls','letters','remaining'],
+  view:{economy:['cities','controls','units','seats','roads'],intel:['cities','seats','controls'],life:['seats'],politics:['cities','controls','letters','remaining'],
     registry:['cities','units','controls'],tactics:['cities','units','controls'],treaties:[],war:['cities','units','controls']}
 } satisfies Record<string,Record<keyof typeof reads,(keyof Frame)[]>>;
 export function domainFrame(source:Frame,id:string,mode:keyof typeof grants='apply'):Frame {
@@ -65,7 +67,7 @@ export function openDraft(base:Frame,phase:Phase){
     switch(id){
       case 'economy':
         if(action==='policy')letters();
-        if(phase==='C2'||action==='pay'||action==='fundBank'||action==='borrow'||action==='equip')cities();
+        if(phase==='C2'||action==='naval'||action==='pay'||action==='fundBank'||action==='borrow'||action==='equip')cities();
         break;
       case 'intel':if(action==='inquire'&&order?.args.method==='open')letters();break;
       case 'registry':

@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue';
 import type { Gazette, Front } from '../campaign.ts';
 import { supply } from './orders.ts';
+import { navyStations } from '../navy.ts';
 import { districts, ownerFor, roadKey, routeNames, traces, type Settings } from './cartography.ts';
 import { useChart } from './useChart.ts';
 import ChartTools from './ChartTools.vue';
@@ -34,6 +35,7 @@ const regions=computed(()=>cells.flatMap(cell=>{
   const opacity=dim ? .035 : !f ? .49 : base;
   return [{...cell,fill:fill??'url(#fog)',opacity}];
 }));
+const stations=computed(()=>navyStations(props.game.navy));
 const markers=computed(()=>{
   const mode=settings.value.layer;
   const all=props.game.cities.map(c=>{
@@ -43,7 +45,9 @@ const markers=computed(()=>{
     const capital=f?.playable!==false&&f?.capital===c.id, mine=key===props.seat;
     const dim=!!settings.value.faction&&key!==settings.value.faction&&!active&&!available;
     const priority=active?6:available?5:dim?0:capital?4:mine?3:2;
-    return {c,active,capital,available,mine,dim,priority,...info};
+    const station=stations.value.get(c.id);
+    const fleets=station?.fleets.map(f=>f.name).join('、')||undefined;
+    return {c,active,capital,available,mine,dim,priority,...info,fleets,blocked:station?.blocked===true};
   });
   const occupied:{x:number;y:number;w:number}[]=[];
   const factor=Math.max(.62/scale.value,1/Math.sqrt(view.value.zoom));
@@ -81,13 +85,21 @@ const targetLabel=computed(()=>props.target?`${index.value.get(props.selected)?.
         </g>
         <RouteInk :routes="displayed" :selected-key="edge?.key" :highlighted-keys="routeKeys" :scale="scale"/>
         <g v-for="m in markers" :key="m.c.id" :data-place="m.c.id" :transform="`translate(${m.c.x} ${m.c.y}) scale(${m.k})`" class="place" :opacity="m.dim ? .32 : 1">
-          <title>{{ m.c.name }} · {{ m.title }}{{m.mine?' · 本方':''}}</title>
+          <title>{{ m.c.name }} · {{ m.title }}{{m.mine?' · 本方':''}}{{m.fleets?' · 我方舰队：'+m.fleets:''}}{{m.blocked?' · 港口封锁':''}}</title>
           <circle r="26" fill="transparent"/>
           <circle v-if="m.active||m.available" r="23" fill="#fff2cb" stroke-width="4" :stroke="m.active?'#9b301d':'#19594e'" :stroke-dasharray="m.active?'':'6 3'"/>
           <path v-if="m.capital" d="M-19-12 0-23 19-12Z" fill="#563d22" stroke="#fff0bf" stroke-width="1.6"/>
           <path d="M-16 12V-13h7v5h6v-6h6v6h6v-5h7v25Z" :fill="m.color" stroke="#392917" stroke-width="2.5"/>
           <text y="8" fill="#fff6da" stroke="#322912" stroke-width="2.5" font-size="17">{{ m.mark }}</text>
           <text v-if="m.show" y="36" font-size="21" stroke="#fff2d5" stroke-width="6" :fill="m.active?'#942614':'#161e19'">{{ m.c.name }}</text>
+          <g v-if="m.fleets" data-fleet transform="translate(-21 -15)">
+            <circle r="12" fill="#16556f" stroke="#fff2d5" stroke-width="2"/>
+            <text y="6" font-size="16" fill="#fff6da">舰</text>
+          </g>
+          <g v-if="m.blocked" data-blockade transform="translate(21 -15)">
+            <rect x="-12" y="-12" width="24" height="24" rx="3" fill="#942614" stroke="#fff2d5" stroke-width="2"/>
+            <text y="6" font-size="16" fill="#fff6da">封</text>
+          </g>
         </g>
       </g>
     </svg>

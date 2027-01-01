@@ -3,13 +3,27 @@ import { computed, ref, watch } from 'vue';
 import type { CampaignUI } from './useCampaign.ts';
 const { ui, local } = defineProps<{ ui: CampaignUI; local: boolean }>();
 const emit = defineEmits<{ importSave: [] }>();
-const { atlas, table, busy, peeked, uncertain } = ui;
+const { atlas, table, busy, peeked, uncertain, careers } = ui;
 const modes = { solo: '单机开局', host: '创建房间', join: '加入房间' };
 const mode = ref<keyof typeof modes>('solo');
 const code = ref('');
 const name = ref('玩家');
 const seat = ref('');
 const historical = ref(true);
+const personal = ref(false);
+const query = ref('');
+const person = ref('');
+const available = computed(() => mode.value === 'solo' && historical.value);
+const matches = computed(() => careers.value?.filter(c => [c.name, c.role, c.city].some(s => s.includes(query.value.trim()))) ?? []);
+const selected = computed(() => matches.value.find(c => c.seat === person.value));
+const opening = computed(() => personal.value ? selected.value?.seat ?? '' : seat.value);
+watch(available, () => { personal.value = false; });
+watch(personal, enabled => {
+  query.value = '';
+  person.value = '';
+  if (enabled) void ui.loadCareers();
+});
+watch(query, () => { person.value = ''; });
 const occupied = computed(() => mode.value !== 'join' ? [] : peeked.value?.code === code.value.trim() ? peeked.value.seats : undefined);
 const choices = computed(() => atlas.value?.factions.filter(f => f.playable !== false) ?? []);
 watch([choices, occupied], () => {
@@ -57,14 +71,29 @@ const capital = (id:string) => atlas.value?.cities.find(c => c.id === id)?.name 
         <textarea v-model.trim="code" rows="2" autocapitalize="off" spellcheck="false" placeholder="粘贴完整房间码" aria-label="房间码" :disabled="busy"/>
         <button :disabled="!code.trim() || busy" @click="ui.peek(code)">查询席位</button>
       </div>
-      <h3>选择势力 <small v-if="!occupied">· 先查询房间</small><small v-else-if="mode === 'join'">· 已占 {{ occupied.length }} 席</small></h3>
-      <div class="banners">
+      <div v-if="available" class="modes" role="group" aria-label="开局身份">
+        <button :aria-pressed="!personal" :disabled="busy" @click="personal=false">主公</button>
+        <button :aria-pressed="personal" :disabled="busy" @click="personal=true">人物</button>
+      </div>
+      <template v-if="personal">
+        <input v-model="query" type="search" aria-label="搜索人物" placeholder="搜索姓名、身份或城市" :disabled="busy"/>
+        <small v-if="busy && !careers" role="status">正在读取开局人物…</small>
+        <button v-else-if="!careers" @click="ui.loadCareers()">重试读取人物</button>
+        <small v-else-if="!matches.length" role="status">未找到符合条件的开局人物。</small>
+        <select v-else v-model="person" aria-label="选择人物" :disabled="busy">
+          <option value="" disabled>请选择人物（{{ matches.length }} 人）</option>
+          <option v-for="c in matches" :key="c.seat" :value="c.seat">{{ c.name }} · {{ c.role }} · {{ c.city }}</option>
+        </select>
+        <small v-if="selected">{{ selected.name }} · 身份：{{ selected.role }} · 驻地：{{ selected.city }}</small>
+      </template>
+      <h3 v-else>选择势力 <small v-if="!occupied">· 先查询房间</small><small v-else-if="mode === 'join'">· 已占 {{ occupied.length }} 席</small></h3>
+      <div v-if="!personal" class="banners">
         <button v-for="f in choices" :key="f.id" :disabled="busy || !occupied || occupied.includes(f.id)" :aria-pressed="seat === f.id" :style="{ borderLeftColor:f.color }" @click="seat=f.id">
           <strong>{{ f.name }} {{ occupied?.includes(f.id) ? '· 已占' : seat === f.id ? '✓' : '' }}</strong>
           <span>{{ f.leader }} · {{ capital(f.capital) }}</span><small>{{ f.brief }}</small>
         </button>
       </div>
-      <button class="primary" :disabled="busy || uncertain || !seat || !occupied || !name.trim() || name.trim().length > 20" @click="ui.enter(mode,seat,name,code,historical)">{{ busy ? '正在同步…' : modes[mode] }}</button>
+      <button class="primary" :disabled="busy || uncertain || !opening || !occupied || !name.trim() || name.trim().length > 20" @click="ui.enter(mode,opening,name,code,historical)">{{ busy ? '正在同步…' : modes[mode] }}</button>
       <small>新开或加入将切换本浏览器的恢复席位。已有战局？</small>
       <button :disabled="busy" @click="ui.restore()">恢复本浏览器旧局</button>
     </section>

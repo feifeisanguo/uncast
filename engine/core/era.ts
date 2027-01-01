@@ -3,6 +3,9 @@ import type { Snapshot } from './transaction.ts';
 import { initializeEraLife, type LifeState } from '../rules/life.ts';
 import { initializeEraWorks, type EconomyState } from '../rules/economy.ts';
 import { beginMentorship } from '../rules/mentorship.ts';
+import { initializeCareer } from '../rules/career.ts';
+import { initializeHousehold } from '../rules/household.ts';
+import { initializeBonds } from '../rules/bonds.ts';
 import { domainFrame } from './slices.ts';
 
 // Explicit genesis adapters only. No rule data goes into user orders, nor is the
@@ -18,6 +21,10 @@ export function initializeEra(state:Snapshot,rules:CompiledRuleset){
     !scenario.factions.filter(f=>f.playable).every(f=>state.seats.some(s=>s.id===f.id&&s.factionId===f.id&&s.role==='ruler'&&
       s.characterId===String(scenario.cities.find(c=>c.id===f.capital)?.generalId))))throw Error('ERA_GENESIS_MISMATCH');
   initializeEraLife(state.domains.life as LifeState,domainFrame(state,'life'),scenario,register,era.months);
-  (state.domains.life as LifeState).mentorship=beginMentorship(register);
+  const life=state.domains.life as LifeState,world=domainFrame(state,'life');
+  life.mentorship=beginMentorship(register);
+  initializeCareer(life,world);
+  initializeHousehold(life,world,register);
+  initializeBonds(life,world);
   initializeEraWorks(state.domains.economy as EconomyState,domainFrame(state,'economy'),scenario,era);
 }

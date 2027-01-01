@@ -2,6 +2,7 @@ import type {Script} from '../protocol/model.ts';
 import type {CompiledRuleset} from '../protocol/plugin.ts';
 import {parseScript} from '../protocol/validate.ts';
 import type {Gazette} from '../web/campaign.ts';
+import {careerSeat} from './dynasty/career.ts';
 
 /** Only the public gazette and unit labels may leave the genesis adapter. */
 export function chronicle(rules:CompiledRuleset,humanSeatIds:readonly string[]):{
@@ -13,7 +14,8 @@ export function chronicle(rules:CompiledRuleset,humanSeatIds:readonly string[]):
   const cities=data.cities.map(c=>({...c,...c.trial,ownerId:c.ownerId??'neutral'}));
   const capitals=new Map(factions.map(f=>[f.id,f.capital]));
   const humans=new Set(humanSeatIds);
-  if(!Array.isArray(humanSeatIds)||humans.size!==humanSeatIds.length||[...humans].some(s=>!factions.some(f=>f.playable&&f.id===s)))
+  const career=humanSeatIds.length===1&&/^p\d+$/.test(humanSeatIds[0]!)?careerSeat(rules,humanSeatIds[0]!):undefined;
+  if(!Array.isArray(humanSeatIds)||humans.size!==humanSeatIds.length||!career&&[...humans].some(s=>!factions.some(f=>f.playable&&f.id===s)))
     throw Error('INVALID_HUMAN_SEATS');
   const unit=(city:string)=>`army.${city}`;
   const atlas:Gazette={title,year,month,
@@ -44,5 +46,6 @@ export function chronicle(rules:CompiledRuleset,humanSeatIds:readonly string[]):
     rosters:cities.map(({id,troopType,troops,training,battleCount})=>({unitId:unit(id),troopType,dead:0,
       cohorts:[{id:`guard.${id}`,status:'active',troopCount:troops,training,battleCount}]})),
   };
+  if(career)script.genesis.seats.push(career);
   return {atlas,script:parseScript(script),units:cities.map(c=>({id:unit(c.id),name:c.general}))};
 }

@@ -8,6 +8,8 @@ import { registerOf } from '../engine/plugin-host/register.ts';
 import { loadRuleset } from './loader.ts';
 import { digest } from './cli.ts';
 import { chronicle } from './chronicle.ts';
+import { careerRoster } from './dynasty/career.ts';
+import { navyReport } from './dynasty/navy.ts';
 import { desk, type Catalog } from './dynasty/orders.ts';
 import { currentNames, historyReport } from './dynasty/history.ts';
 import { mentorReport } from './dynasty/mentorship.ts';
@@ -63,9 +65,16 @@ export async function loadDynasty(root:string,preset='yellow'){
       const prompt=ended?'战局已封。':paused?'权威结算暂停，保留上一提交。':phase==='waiting'?'等待其他席位，不必重复锁令。':
         `${prompts[w!.phase]}${w?.phase==='W4'?` 第 ${w.sideWave} 方次 · 可用 ${w.slots?.[0]?.remaining??0} 点`:''}`;
       const history=historyReport(b,people),mentoring=mentorReport(b);
-      const front:Front={...report(b,local,history.history,mentoring.mentorship),...history,...worksReport(b),...mentoring,...(phase==='battle'?{battles:active!.battles}:{}),phase,prompt,week:b.view.weekIndex-Number(w?.phase==='C5'),seq,
+      const {career,household,bonds}=b.view.domains.life as Pick<Front,'career'|'household'|'bonds'>;
+      const front:Front={...report(b,local,history.history,mentoring.mentorship),
+        ...(career?{career}:{}),...(household?{household}:{}),...(bonds?{bonds}:{}),...navyReport(b),...history,...worksReport(b),...mentoring,...(phase==='battle'?{battles:active!.battles}:{}),phase,prompt,week:b.view.weekIndex-Number(w?.phase==='C5'),seq,
         window:w?.windowId??`wait.${seq}`,locked:!active,limit:active?.limit??0,choices:active?.choices??[],
         seconds:w&&multiplayer&&!ended&&!paused?Math.max(0,Math.ceil((w.deadline-at)/1000)):0};
+      if(career&&!career.ruling){
+        front.objective=`${career.name} · ${career.role} · 个人生涯，不授予所在城公库与势力军权。`;
+        if(phase==='month')front.prompt='月初 · 核对本月事务，确认后进入个人周令。';
+        if(phase==='week')front.prompt='周令 · 在「人生」选择这周的去向。';
+      }
       return {front,active,w,at};
     }
     function view(seat:string,time:number){return read(seat,time).front;}
@@ -126,5 +135,5 @@ export async function loadDynasty(root:string,preset='yellow'){
     const room=Room.restore(archive,rules,digest);
     return host(room,[seat],false,structuredClone(turns));
   }
-  return {atlas,people:rules.era?[]:people,start,restore};
+  return {atlas,people:rules.era?[]:people,...(rules.era?{careers:careerRoster(rules)}:{}),start,restore};
 }

@@ -12,8 +12,17 @@ import type { LifeState } from '../rules/life.ts';
 // map-wide military transfers, command queues or tactical previews.
 export function briefing(session:Session, seatId:string) {
   const s=session.state, seat=s.seats.find(x=>x.id===seatId);
-  if(!seat || seat.role!=='ruler' || seat.controller!=='human')throw Error('NOT_AUTHORIZED');
+  const career=(s.domains.life as LifeState|undefined)?.career?.seatId===seatId;
+  if(!seat || seat.controller!=='human' || seat.role!=='ruler'&&!career)throw Error('NOT_AUTHORIZED');
   const view=project(session,seatId);
+  const personal=career&&seat.role!=='ruler';
+  if(personal){
+    // Before the first M0 a genesis binding can still name the posting's
+    // owner. Do not forward any faction-derived read models to this seat.
+    view.domains={life:view.domains.life,war:{transits:[],fronts:[],sieges:[],campaigns:[]},
+      tactics:{commands:[],reports:[],templates:[],templateLimit:0},economy:{policies:[]}};
+    view.court={agreements:[]};
+  }
   const own=new Set(view.units.map(u=>u.id));
   const sites=new Set(view.cities.map(c=>c.id));
   const observed=observe(s,seat,[]);
@@ -21,7 +30,7 @@ export function briefing(session:Session, seatId:string) {
   const borders=observed.borders.filter(b=>sites.has(b.fromCityId)||sites.has(b.toCityId));
   const controls=s.controls.map(c=>{
     const nearby=contacts.some(t=>t.cityId===c.cityId);
-    const involved=[c.militaryControlId,c.legalOwnerId].includes(seat.factionId);
+    const involved=!personal&&[c.militaryControlId,c.legalOwnerId].includes(seat.factionId);
     return {cityId:c.cityId,owner:c.legalOwnerId,administration:c.administrationId,
       military:involved||nearby?c.militaryControlId:''};
   });

@@ -12,6 +12,7 @@ interface Era {
 }
 interface Life {
   era?: Era;
+  descendants?: Omit<Person,'deathYear'>[];
   ambition?: {title:string;path:'martial'|'civil'|'virtue'|'trade'|'risk';rank:number;required:number};
   world?: { monthId: number } | null;
   biographies?: { characterId: string; titles: string[] }[];
@@ -25,8 +26,9 @@ function roster(b: Briefing, people: readonly Person[]) {
   const era = life?.era;
   if (!era) return;
   const arrived = new Set(era.arrivals);
-  const known = new Map<string, Person>();
-  for (const p of people) {
+  type VisiblePerson=Omit<Person,'deathYear'>;
+  const known = new Map<string, VisiblePerson>();
+  for (const p of [...people,...life.descendants??[]]) {
     if (p.birthYear <= p.appearYear && p.appearYear <= era.year) known.set(String(p.id), p);
   }
   // The historical campaign opens in February. At C5 the week counter has
@@ -45,7 +47,7 @@ function roster(b: Briefing, people: readonly Person[]) {
   }
   const living = (id: string | null) => id !== null && !deaths.has(id) ? known.get(id) : undefined;
   const assignments = new Map(era.commanders.map(c => [c.unitId, c.personId]));
-  const officers = new Map<string, Person | undefined>();
+  const officers = new Map<string, VisiblePerson | undefined>();
   for (const { unit } of b.units) officers.set(unit.id, living(assignments.get(unit.id) ?? null));
   return { life, era, known, deaths, living, officers };
 }

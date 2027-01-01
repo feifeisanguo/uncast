@@ -5,7 +5,7 @@ import {canPass,blocksAttack} from '../rules/treaties.ts';
 import {warCommitments} from '../rules/war.ts';
 import {decide,plan,type Observation} from '../ai/decide.ts';
 import {eraOrders,type WorksView} from '../ai/era.ts';
-import {economy,type EconomyState} from '../rules/economy.ts';
+import {economy,portBlocked,type EconomyState} from '../rules/economy.ts';
 import type {Frame} from '../../protocol/domain.ts';
 import {domainFrame} from './slices.ts';
 import type {Control} from '../rules/conquest.ts';
@@ -26,7 +26,17 @@ export function controller(s:Front,cityId:string){return s.controls.find(c=>c.ci
 export function controlled(s:Front,city:City){return controller(s,city.id)===city.ownerId;}
 export function roadsFor(s:Front,faction:string):Road[]{
   const own=new Set(s.controls.filter(c=>c.militaryControlId===faction||canPass(s.domains.treaties,faction,c.militaryControlId,s.weekIndex)).map(c=>c.cityId));
-  return s.roads.filter(r=>own.has(r.from)&&own.has(r.to));
+  const economy=s.domains.economy as EconomyState|undefined;
+  const trapped=new Set<string>();
+  if(economy?.navy?.fleets.length)for(const city of own){
+    if(portBlocked(economy,city,controller(s,city)))trapped.add(city);
+  }
+  return s.roads.filter(r=>{
+    if(!own.has(r.from)||!own.has(r.to))return false;
+    if(!trapped.has(r.from)&&!trapped.has(r.to))return true;
+    return !economy?.works?.roads.some(e=>e.kind==='water'&&
+      (e.from===r.from&&e.to===r.to||e.to===r.from&&e.from===r.to));
+  });
 }
 // An open graph may include transit rights. Those never imply access to the host's stores.
 export function logisticsRoute(s:Front,faction:string,from:string,to:string,edge?:{edgeId:string|null;edgeLeft:number}){

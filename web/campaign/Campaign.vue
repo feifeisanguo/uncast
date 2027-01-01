@@ -50,11 +50,12 @@ function leave(menu: boolean) {
 <template>
   <section class="dynasty" :class="{ playing: game }" aria-label="黄巾之乱 · 六十城">
     <header class="court">
-      <h1><span aria-hidden="true">漢</span> {{ game ? game.history?.ruler ?? faction?.leader : '黄巾之乱' }}</h1>
+      <h1><span aria-hidden="true">漢</span> {{ game ? game.career?.name ?? game.history?.ruler ?? faction?.leader : '黄巾之乱' }}</h1>
       <div v-if="game && table" class="calendar">
         <strong>{{ dateLabel(table.atlas, game.week) }}</strong>
-        <span>{{ faction?.name }} · {{ stages[game.phase] }}</span>
-        <span class="holdings" :title="game.objective">{{game.cities.filter(c=>c.owner===table?.seat).length}} 城</span>
+        <span>{{ game.career?.role ?? faction?.name }} · {{ stages[game.phase] }}</span>
+        <span v-if="game.career && !game.career.ruling">{{ game.cities.find(c=>c.id===game?.career?.city)?.name }}</span>
+        <span v-else class="holdings" :title="game.objective">{{game.cities.filter(c=>c.owner===table?.seat).length}} 城</span>
         <b :class="{ urgent: table.multiplayer && seconds <= 10 }">{{ clockLabel(seconds, table.multiplayer) }}</b>
       </div>
       <span v-else>六十城 · {{ table ? '候战' : '择席' }}</span>
@@ -71,7 +72,7 @@ function leave(menu: boolean) {
       </nav>
     </header>
     <div v-if="error" class="notice" role="status">{{ error }} <button :disabled="busy" @click="ui.restore()">{{ table ? '同步原局' : '重试恢复' }}</button></div>
-    <Board v-if="table && game" :key="table.code + ':' + table.seat" :ui="ui" :table="table" :game="game" :seat-name="faction?.name ?? table.seat" @lobby="leave(false)"/>
+    <Board v-if="table && game" :key="table.code + ':' + table.seat" :ui="ui" :table="table" :game="game" :seat-name="game.career?.name ?? faction?.name ?? table.seat" @lobby="leave(false)"/>
     <Lobby v-else :ui="ui" :local="!standalone" @import-save="picker?.click()"/>
     <input v-if="!standalone" ref="picker" hidden type="file" accept=".json,application/json" aria-label="选择单机存档" @change="selected"/>
     <dialog ref="help" aria-label="初入乱世">
@@ -79,6 +80,7 @@ function leave(menu: boolean) {
       <p>一 · 选择势力。单机即刻开始，联机由房主开局。再次进入会尝试恢复本浏览器的席位。</p>
       <p v-if="game">{{ game.objective }}<br/>{{game.prompt}}</p>
       <p v-if="game?.history">历史长局 · 月令到「工艺」选一项研究。解锁后在合适城池造舰、编练。周令到驻军「地方推举」更换主将；两将同城后可在「师承与培养」授业。人物志只显示已登场者，死因标注为演义。</p>
+      <p v-if="game?.history">「人生」处理际遇、婚配、养育与立嗣。人物开局可在此经营、结交与投效。婚配及亲缘是本局演义，并非史料。工艺页的舰队指挥可分船独航、补给和封锁港口。</p>
       <p>二 · 用沙盘工具切换势力、行政、军控与补给，按路类筛选。拖动平移，滚轮或双指缩放，点百分比看全图。粗线为多路共段，分岔不是城池。城域和远海岛礁仅为示意。</p>
       <p>三 · 点城看城情，点部队选出征目标。点命令即可选中，再点取消，改选同队命令直接替换。点卷轴右上角收起，点右侧书签展开。</p>
       <p>四 · 运粮、移驻和增援可点「沿图查看」，不自动下令。路径成本不等于抵达日期。周令可同时设战术方针和出征；临阵手令优先，无手令沿用有效方针，否则维持。核对后锁定，不可改令。</p>

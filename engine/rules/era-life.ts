@@ -3,6 +3,7 @@ import type {Seat} from '../../protocol/model.ts';
 import type {Person,ScenarioData} from '../../protocol/plugin.ts';
 import {compare} from '../core/canonical.ts';
 import type {LifeState} from './life.ts';
+import {householdHeirs} from './household.ts';
 
 type Vocation='martial'|'civil'|'virtue'|'trade'|'risk';
 type Figure={id:string;name:string;faction:string;birth?:number;entry:number;end:number;endMonth:number;politics:number;leadership:number;
@@ -116,12 +117,19 @@ export function planEraClose(era:EraLife,s:LifeState,world:Frame,weekIndex:numbe
     return best;
   }
   const replacements:Replacement[]=[],successors=new Map<string,string|null>();
-  const offices=world.seats.filter(a=>a.characterId?excluded.has(a.characterId):a.role==='ruler')
+  const offices=world.seats.filter(a=>a.role==='ruler'&&a.id!==s.career?.seatId&&(!a.characterId||excluded.has(a.characterId)))
     .sort((a,b)=>Number(b.role==='ruler')-Number(a.role==='ruler')||compare(a.id,b.id));
   // Give each office first refusal within its own faction before filling any
   // fallback or field command. Later deaths get no appointment or event now:
   // this temporary reservation is recomputed from scratch at each close.
-  const local=offices.map(seat=>choose(era.offices.find(o=>o.seatId===seat.id)?.faction,'politics',true));
+  const nominated=s.household?householdHeirs(s,world,weekIndex,excluded):new Map<string,string>();
+  const heirs=new Map<string,Figure>();
+  for(const a of offices){
+    const p=byId.get(nominated.get(a.id)??'');
+    if(!p||taken.has(p.name)||p.entry>year||p.end<=year)continue;
+    heirs.set(a.id,p);taken.add(p.name);
+  }
+  const local=offices.map(seat=>heirs.get(seat.id)??choose(era.offices.find(o=>o.seatId===seat.id)?.faction,'politics',true));
   for(const [index,seat] of offices.entries()) {
     const previousId=seat.characterId??null;
     if(previousId&&!dying.has(previousId)) continue;

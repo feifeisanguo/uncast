@@ -5,6 +5,9 @@ import {canonical,compare} from './canonical.ts';
 import {domainFrame,domainNotices,openDraft} from './slices.ts';
 import {officeScope} from './visibility.ts';
 import {mentorView} from '../rules/mentorship.ts';
+import {careerView} from '../rules/career.ts';
+import {householdView,householdPeople} from '../rules/household.ts';
+import {bondsView} from '../rules/bonds.ts';
 import {appointmentView,appointmentRecords} from '../rules/appointments.ts';
 import {generalPool,ministerBattle,ministerView} from '../rules/era-ministers.ts';
 import {domainInputs} from './queries.ts';
@@ -52,7 +55,12 @@ export function views(world:HostFrame,seat:Seat,gameplay?:GameplayRules,archive?
       // The register is public once a person appears, their military assignment is not.
       const era={...view.era,commanders:view.era.commanders.filter(row=>scope.units.has(row.unitId))};
       const ministers=scope.active?ministerView(life.era,visible,seat,life):undefined;
+      const career=life.career?careerView(life,{...visible,cities:world.cities,controls:world.controls,roads:world.roads},seat):undefined;
+      const household=life.household?householdView(life,visible,seat):undefined;
+      const bonds=life.bonds?bondsView(life,visible,seat):undefined;
       return [id,structuredClone({...view,era,mentorship:mentorView(life.mentorship,life.era,visible,seat),
+        ...(career?{career}:{}),...(household?{household}:{}),...(bonds?{bonds}:{}),
+        ...(life.household?{descendants:householdPeople(life)}:{}),
         ...(ministers?{ministers}:{}),nominees:scope.active?appointmentView(generalPool(life.era),visible,seat):[],
         postings:scope.active?appointmentRecords(life.era,seat):[]})];
     }
@@ -121,8 +129,18 @@ export function runModules(s:HostFrame,w:Window,expected:Net,only:'orders'|'auto
         const people=states.life as LifeState|undefined;
         if(people?.era?.ministers?.length)ctx.states=ministerBattle(people,ctx,seat=>officeScope(scopedWorld,seat));
       }
+      if(id==='life'&&(states.life as LifeState).bonds&&(w.phase==='W5'||order?.action==='story')){
+        const grants=new Map<string,ReturnType<typeof officeScope>>();
+        ctx.states=Object.freeze({...ctx.states,worksAccess:(who:string,city:string,unit?:string)=>{
+          const seat=scopedWorld.seats.find(s=>s.id===who);
+          if(!seat)return false;
+          let scope=grants.get(who);
+          if(!scope){scope=officeScope(scopedWorld,seat);grants.set(who,scope);}
+          return scope.active&&scope.cities.has(city)&&(!unit||scope.units.has(unit));
+        }});
+      }
       const minister=id==='life'&&(order?.action==='appointMinister'||order?.action==='dismissMinister');
-      if(order&&actor&&(minister||(id==='economy'&&(states.economy as {works?:unknown}).works&&['equip','transferFleet','study'].includes(order.action))||
+      if(order&&actor&&(minister||(id==='economy'&&(states.economy as {works?:unknown}).works&&['equip','transferFleet','study','naval'].includes(order.action))||
         (id==='life'&&['mentor','appointGeneral'].includes(order.action)))){
         const scope=officeScope(scopedWorld,actor);
         if(!scope.active)return fail('NOT_AUTHORIZED');

@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import type { CampaignRequest, CampaignResponse, Front, Gazette, PickOrder, Table } from '../web/campaign.ts';
+import type { CampaignRequest, CampaignResponse, CareerCandidate, Front, Gazette, PickOrder, Table } from '../web/campaign.ts';
 import { maxSaveBytes, savePath, saveVersion, type SaveRequest } from '../web/campaign.ts';
 import { parsePluginJson } from './loader.ts';
 
@@ -47,10 +47,12 @@ export interface Dynasty {
   restore?(file: unknown): Game;
   atlas: Gazette;
   people?: import('../web/person.ts').Person[];
+  careers?: CareerCandidate[];
   start(seats: string[], multiplayer: boolean, now: number): Game;
 }
 export interface CommonsOptions {
   load?: (root: string) => Promise<Dynasty>;
+  loadHistorical?: (root: string) => Promise<Dynasty>;
   clock?: () => number;
   maxRooms?: number;
   ttl?: number;
@@ -74,7 +76,7 @@ function parse(body: Body): CampaignRequest | null {
   const { op, seat, name, multiplayer, window, orders } = body;
   const code = typeof body.code === 'string' && codePattern.test(body.code.toUpperCase()) ? body.code.toUpperCase() : null;
   switch (op) {
-    case 'register': case 'catalog': case 'view': case 'start': return exact(body, 'op') ? { op } : null;
+    case 'register': case 'catalog': case 'careers': case 'view': case 'start': return exact(body, 'op') ? { op } : null;
     case 'peek': return exact(body, 'op', 'code') && code ? { op, code } : null;
     case 'create': case 'join':
       if (!text(seat, 128) || !text(name, 20)) return null;
@@ -114,14 +116,20 @@ function reply(data: CampaignResponse, status = 200, cookie?: string) {
 }
 export const campaignError = (status: number) => reply({ error: '请求未完成，请检查房间和席位后重试。' }, status);
 
-async function loadCampaign(root: string): Promise<Dynasty> {
+async function loadCampaign(root: string, preset = 'yellow'): Promise<Dynasty> {
   const { loadDynasty } = await import('./dynasty.ts');
-  return loadDynasty(root);
+  return loadDynasty(root, preset);
+}
+
+const careerSeat = /^p[0-9]+$/;
+function playable(dynasty: Dynasty, seat: string, allowCareer: boolean) {
+  if (careerSeat.test(seat)) return allowCareer && dynasty.careers?.some(c => c.seat === seat);
+  return dynasty.atlas.factions.some(f => f.id === seat && f.playable !== false);
 }
 
 // A listener owns the loader promise, all room state and its clock. No dependency
 // on campaign data or the older room service during dev server startup.
-export function createCommons({ load = loadCampaign, clock = Date.now, maxRooms = 32, ttl = 3600_000 }: CommonsOptions = {}) {
+export function createCommons({ load = loadCampaign, loadHistorical, clock = Date.now, maxRooms = 32, ttl = 3600_000 }: CommonsOptions = {}) {
   if (!Number.isSafeInteger(maxRooms) || maxRooms < 1 || maxRooms > 1024 || !Number.isSafeInteger(ttl) || ttl < 1)
     throw Error('房间配置无效。');
   const rooms = new Map<string, Room>();
@@ -137,6 +145,11 @@ export function createCommons({ load = loadCampaign, clock = Date.now, maxRooms 
       if (player) binding = { room, player };
     }
     if (input.op === 'catalog') return reply({ atlas });
+    if (input.op === 'careers') {
+      const careers = (dynasty.careers ?? []).filter(c => careerSeat.test(c.seat))
+        .map(({ seat, name, city, role }) => ({ seat, name, city, role }));
+      return reply({ careers });
+    }
     if (input.op === 'register') return binding?.room.historical ? campaignError(403) : reply({ people: dynasty.people ?? [] });
     if (input.op === 'peek') {
       const room = rooms.get(input.code);
@@ -145,6 +158,7 @@ export function createCommons({ load = loadCampaign, clock = Date.now, maxRooms 
     }
 
     function table(room: Room, player: Player, game: Front | null, fresh = false) {
+      if (careerSeat.test(player.seat) !== !!game?.career) throw Error('INVALID_SEAT');
       const data: Table = {
         code: room.code, host: room.players[0] === player, seat: player.seat, multiplayer: room.multiplayer,
         players: room.players.map(({ seat, name }) => ({ seat, name })), atlas:room.dynasty.atlas, game,
@@ -174,7 +188,7 @@ export function createCommons({ load = loadCampaign, clock = Date.now, maxRooms 
         return reply({ error: '当前绑定已变化，请同步后再确认替换。' }, 409);
       if (!binding && rooms.size >= maxRooms) return reply({ error: '房间已满，请稍后重试。' }, 503);
       const { seat, name, historical } = input.file;
-      if (!dynasty.restore || !atlas.factions.some(f => f.id === seat && f.playable !== false)) return campaignError(400);
+      if (!dynasty.restore || !playable(dynasty, seat, historical)) return campaignError(400);
       const code = crypto.getRandomValues(new Uint8Array(16)).toHex().toUpperCase();
       if (rooms.has(code)) return campaignError(503);
       const player = { seat, name, token: crypto.randomUUID() };
@@ -194,7 +208,9 @@ export function createCommons({ load = loadCampaign, clock = Date.now, maxRooms 
     }
     if (input.op === 'create' || input.op === 'join') {
       const { seat, name } = input;
-      if (!atlas.factions.some(f => f.id === seat && f.playable !== false)) return campaignError(400);
+      const target = input.op === 'join' ? rooms.get(input.code)?.dynasty ?? dynasty : dynasty;
+      const allowCareer = input.op === 'create' && input.historical === true && !input.multiplayer;
+      if (!playable(target, seat, allowCareer)) return campaignError(400);
       const player = { seat, name, token: crypto.randomUUID() };
       let room: Room;
       if (input.op === 'create') {
@@ -250,12 +266,12 @@ export function createCommons({ load = loadCampaign, clock = Date.now, maxRooms 
     const input = body && (saving ? parseSave(body, Number(request.headers.get('content-length'))) : parse(body));
     if (!input) return saving ? reply({ error: '存档格式、版本或大小不正确。' }, 400) : campaignError(400);
     try {
-      const root=join(import.meta.dir,'..');
-      if((input.op==='create' && input.historical) || (input.op==='import' && input.file.historical)){
-        if(load!==loadCampaign)return campaignError(400);
-        historical ??= import('./dynasty.ts').then(m=>m.loadDynasty(root,'historical'))
-          .catch(error=>{historical=undefined;throw error;});
-        return apply(await historical,input,cookie,token);
+      const root = join(import.meta.dir, '..');
+      if (input.op === 'careers' || (input.op === 'create' && input.historical) || (input.op === 'import' && input.file.historical)) {
+        if (!loadHistorical && load !== loadCampaign) return campaignError(400);
+        historical ??= (loadHistorical ? loadHistorical(root) : loadCampaign(root, 'historical'))
+          .catch(error => { historical = undefined; throw error; });
+        return apply(await historical, input, cookie, token);
       }
       loading ??= load(root).catch(error => { loading = undefined; throw error; });
       // Finish all I/O before resolving the binding, checking the window and

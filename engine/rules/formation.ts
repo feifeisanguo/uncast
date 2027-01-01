@@ -2,6 +2,7 @@
 import type {TechniqueEffect} from '../../protocol/domain.ts';
 import type {Border,Cohort,Roster,TroopType,Unit} from '../../protocol/model.ts';
 import {compare} from '../core/canonical.ts';
+import {matches,type ArtMove} from './arts-field.ts';
 
 export type Grade = 'recruit'|'regular'|'veteran'|'elite';
 export const combatPermille:Readonly<Record<Grade,number>> = {recruit:800,regular:1000,veteran:1100,elite:1200};
@@ -43,6 +44,7 @@ export function components(r:Roster,opening?:readonly Component[]):Component[]{
 
 export interface TacticalSide {
   hold?:boolean;advance?:boolean;home?:boolean;charged?:boolean;forcedMelee?:boolean;
+  move?:ArtMove;arrowLine?:boolean;
   aptitude?:Partial<Record<TroopType,'S'|'A'|'B'|'C'>>;powerPermille?:number;commandCost?:number;effect?:TechniqueEffect;
 }
 export type Field=Pick<Border,'terrain'|'distance'>&{tactical?:{attacker:TacticalSide;defender:TacticalSide;distance:1|2}};
@@ -71,10 +73,10 @@ export function spiritDelta(parts:readonly Pick<Component,'grade'|'n'>[],delta:n
 export function contactMorale(unit:Unit,parts:readonly Component[],field:Field,side?:TacticalSide):Unit{
   // Rally is an opening melee action. Apply it after contact, never revive a rout.
   const {penalty}=crossbowContact(parts,field,side);
-  const rally=side?.effect==='rally'&&field.distance===1;
+  const rally=field.distance===1?(side?.move?.rally??0):0;
   if(!penalty&&!rally)return unit;
-  const morale=Math.max(0,unit.morale+spiritDelta(parts,-penalty));
-  return {...unit,morale:rally&&morale?Math.min(100,morale+15):morale};
+  const morale=side?.move?.steady?unit.morale:Math.max(0,unit.morale+spiritDelta(parts,-penalty));
+  return {...unit,morale:rally&&morale?Math.min(100,morale+rally):morale};
 }
 export const aptitudes={S:1200,A:1100,B:1000,C:850};
 function score(grade:Grade,modifier:number,fit=1000,aptitude=1000):number{
@@ -103,17 +105,26 @@ export function damageWeights(attackers:readonly Component[],defenders:readonly 
   attackerMorale:number,defenderMorale:number,field:Field & {strikePower?:number},targetIsDefender:boolean){
   const side=targetIsDefender?field.tactical?.attacker:field.tactical?.defender;
   const target=targetIsDefender?field.tactical?.defender:field.tactical?.attacker;
-  const guard=target?.effect==='guard'?500:0;
-  // A volley locked at two fires with bows only, even against a simultaneous advance.
+  const move=side?.move,wall=target?.move;
+  // Arrow lines have firing clearance, not extra map distance. Contact morale
+  // and the enemy's normal melee action still apply at distance one.
   const ranged=side?.effect==='volley'||field.distance===2&&!side?.forcedMelee;
   const actors=attackers.filter(p=>!ranged||p.id==='crossbow');
-  const {fit}=crossbowContact(attackers,field,side);
-  const terrain=sheltered(field)||(field.terrain==='street'&&targetIsDefender)?200:0;
+  const fit=side?.arrowLine?1000:crossbowContact(attackers,field,side).fit;
+  const terrain=!move?.pierceCover&&(sheltered(field)||(field.terrain==='street'&&targetIsDefender))?(wall?.shelter?400:200):0;
   const columns=defenders.map(d=>{
-    const defense=score(d.grade,1000+high(d.grade,defenderMorale)+terrain+guard);
+    const screen=wall?.screen&&matches(d,wall.screen)?450:0;
+    const guard=move?.pierceGuard?Math.min(0,wall?.defense??0):(wall?.defense??0)+screen;
+    const resolve=move?.breakSpirit?0:high(d.grade,defenderMorale);
+    const defense=score(d.grade,1000+resolve+terrain+guard);
+    const focus=move?.focus&&matches(d,move.focus)?350:0;
     let attack=0n;
     for(const a of actors){
-      const modifier=1000+high(a.grade,attackerMorale)+counter(a.id,d.id)+(ranged?200:0);
+      const lead=move?.lead&&matches(a,move.lead)?300:0;
+      const pin=wall?.pin&&matches(a,wall.pin)?350:0;
+      const advantage=wall?.brace?0:counter(a.id,d.id);
+      const modifier=1000+high(a.grade,attackerMorale)+advantage+(ranged?200:0)+
+        (move?.attack??0)+lead+focus-(wall?.suppress??0)-pin;
       const aptitude=aptitudes[side?.aptitude?.[a.id]??'B'];
       attack+=BigInt(a.n)*BigInt(score(a.grade,modifier,a.id==='crossbow'?fit:1000,aptitude));
     }

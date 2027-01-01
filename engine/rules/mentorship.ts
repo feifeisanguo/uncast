@@ -4,6 +4,7 @@ import type {Person} from '../../protocol/plugin.ts';
 import {compare} from '../core/canonical.ts';
 import type {EraLife} from './era-life.ts';
 import {eraArt} from './era-arts.ts';
+import {components} from './formation.ts';
 
 export const aptitudeValues=Object.freeze({S:95,A:75,B:55,C:25});
 type Native={leadership:number;skill:string;technique:string;aptitude:Person['aptitude'];intelligence:number;might:number};
@@ -36,8 +37,13 @@ export function trainedTalent(state:MentorshipState,personId:string):{leadership
     technique:learned?.technique??null,skill:learned?.skill??null};
 }
 
+export function closeVolley(roster:Frame['rosters'][number]){
+  return roster.troopType==='crossbow'&&components(roster).some(p=>p.id==='crossbow'&&p.n>0&&
+    (p.grade==='veteran'||p.grade==='elite'));
+}
+
 // The learner uses their own aptitude and stats, not the teacher's army or skill bonus.
-export function officerArts(state:MentorshipState,id:string,type:TroopType) {
+export function officerArts(state:MentorshipState,id:string,type:TroopType,roster?:Frame['rosters'][number]) {
   const native=state.native[id];
   if(!native||!Object.hasOwn(state.native,id))return [];
   const grade=native.aptitude[type==='crossbow'?'bow':type==='halberd'?'spear':type];
@@ -50,7 +56,7 @@ export function officerArts(state:MentorshipState,id:string,type:TroopType) {
     const art=eraArt(style.technique,aptitude,learned?.leadership??native.leadership,native.might);
     if(art.effect==='volley'&&type!=='crossbow')return [];
     return [{id:`era.${id}.${source}`,name:style.technique,skill:style.skill,source,
-      commandCost:20 as const,slot:1 as const,...art}];
+      slot:1 as const,...art,...(roster&&art.effect==='volley'?{closeVolley:closeVolley(roster)}:{})}];
   });
 }
 

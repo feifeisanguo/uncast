@@ -31,12 +31,13 @@ test('PLUGIN-001: opt-in lock is exactly the yellow lock plus binding, adapter a
   expect(base.lock).not.toHaveProperty('eraAdapter');
   expect(compileRuleset(rules.packs,yellow,digest)).toEqual(base);
   const old=base.lock as {plugins:unknown[]};
-  const expected={...old,bindings:historical.bindings,eraAdapter:'1.0.0',plugins:[...old.plugins,{
+  const expected={...old,bindings:historical.bindings,eraAdapter:'2.0.0',plugins:[...old.plugins,{
     id:'han-era',version:'1.0.0',manifestHash:'83a30b56c1795a26948b9a8f088edcd1d0e2f1a868b7b7ee6a2d8dc34555febe',
     contentHash:'75bca0d0df3ea0a78e2995c42c95cc2b376f3df5b6367b496c88dbf6ad1c05c5',
   }]};
   expect(rules.lock).toEqual(expected);
-  expect(digest(canonical(expected))).toBe('e94206ce3ef473cebcb17758dc6cb4124aec4de1178e04441824c62741a1277f');
+  expect(digest(canonical({...expected,eraAdapter:'1.0.0'}))).toBe('e94206ce3ef473cebcb17758dc6cb4124aec4de1178e04441824c62741a1277f');
+  expect(digest(canonical(expected))).toBe('6477c9c97caa51072577a7c42d1a67181ce978e83a9df6bb21a5aed0b5924fdd');
   expect(rules.manifestHash).toBe(digest(canonical(expected)));
   expect(schema.properties.modules.properties.era.required).toEqual(['entry']);
   expect(schema.$defs.preset.properties.bindings.dependentRequired['content.era']).toEqual(['content.scenario','content.register']);

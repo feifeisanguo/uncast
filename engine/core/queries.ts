@@ -51,7 +51,8 @@ function tacticalInputs(extras:Inputs,domains:Inputs):DomainInputs{
       if(person&&life?.mentorship)for(const art of officerArts(life.mentorship,person,troopType)){
         if(techniques.some(t=>t.id===art.id))throw Error('DUPLICATE_TECHNIQUE');
         techniques.push(Object.freeze({id:art.id,slot:art.slot,commandCost:art.commandCost,powerPermille:art.powerPermille,
-          troopType,atom:'damage' as const,distance:art.distance,effect:art.effect,name:art.name}));
+          troopType,atom:'damage' as const,distance:art.distance,effect:art.effect,name:art.name,
+          hint:art.hint,phases:Object.freeze(art.phases)}));
       }
       const profile=Object.freeze({unitId:id,command:catalog.command,...(talent?{leadership:talent.leadership}:{}),
         aptitude:field?.aptitude??Object.freeze({}),techniques:Object.freeze(techniques)});
@@ -75,6 +76,10 @@ function grants(id:string,domains:Inputs,extras:Inputs,receipts:readonly Notice[
       }
       return {
         ...talents,
+        ...((domains.economy as EconomyState|undefined)?.works?{
+          attackBlocked:(a:string,b:string,week:number)=>blocksAttack(treaties,a,b,week)||!!court&&atPeace(court,a,b,week),
+          ...(extras.coefficients?{navalCoefficients:extras.coefficients}:{})
+        }:{}),
         ...(gameplay?.policy?{policy:gameplay.policy}:{}),
         tradeRight:(a,b,week,roads,alliance)=>tradeRight(treaties,a,b,week,roads,alliance),
         accessPending:cityId=>pending!==undefined&&(!Array.isArray(pending)||pending.includes(cityId)),

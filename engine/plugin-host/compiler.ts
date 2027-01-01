@@ -283,7 +283,7 @@ export function compileRuleset(packs:readonly PluginPack[],preset:Preset,digest:
   const effective={protocolVersion:1 as const,bindings,hooks,coefficients,counters,...(gameplay?{gameplay}:{}),
     ...(tacticalAI?{tacticalAI}:{})};
   const lock={...effective,hostVersion,plugins,rolls,...(tacticalAI?{tacticalAIAdapter:'1.0.0'}:{}),...(register?{registerAdapter:'1.0.0'}:{}),...(scenario?{scenarioAdapter:'1.0.0'}:{}),
-    ...(era?{eraAdapter:'1.0.0'}:{}),...(Object.keys(boundaries).length?{boundaries}:{})};
+    ...(era?{eraAdapter:'2.0.0'}:{}),...(Object.keys(boundaries).length?{boundaries}:{})};
   return deepFreeze<CompiledRuleset>({...effective,...(scenario?{scenario}:{}),...(register?{register}:{}),...(era?{era}:{}),
     packs:sources,boundaries,manifestHash:digest(canonical(lock)),orderedPlugins,rolls,lock});
 }

@@ -15,6 +15,9 @@ export const specs = {
   appointMinister:{phase:'W0',wal:1,fields:{personId:'id',office:['chancellor','marshal']}},
   dismissMinister:{phase:'W0',wal:1,fields:{office:['chancellor','marshal']}},
   mentor:{phase:'W0',wal:1,fields:{teacherUnitId:'unit',studentUnitId:'unit'}},
+  career:{phase:'W0',wal:1,fields:{operation:'id'},optional:{targetId:'id'}},
+  household:{phase:'W0',wal:1,fields:{operation:'id'},optional:{personId:'id'}},
+  story:{phase:'W0',wal:1,fields:{eventId:'id',optionId:'id'}},
   preset:{phase:'W0',wal:0,fields:{first:'id'},optional:{second:'id',third:'id'}},
   choose:{phase:'C5',wal:0,fields:{cardId:'id'},optional:{optionId:'id',offerId:'id'}},
 } satisfies Signatures;
