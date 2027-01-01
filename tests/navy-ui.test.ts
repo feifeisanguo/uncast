@@ -38,6 +38,17 @@ test('VIEW-001: 旧局不增加水军；简报仅发布获准的展示字段，�
   expect(stations.get('b')).toMatchObject({blocked:true,fleets:[],orders:[]});
 });
 
+test('WAR-003: a locked garrison cannot build, detach or lift a blockade; existing fleets can still sail',()=>{
+  const all=briefing({navy:{...navy,choices:[navy.choices[0],...['build','detach','relieve'].map(operation=>({...navy.choices[1],operation}))]}});
+  for(const state of [{locked:true},{active:true},{assault:{cityId:'a',round:1}}]){
+    const busy={...all,units:[{...all.units[0]!,...state}]};
+    const offered:string[]=[];
+    navyOrders(busy,c=>offered.push(c.name));
+    expect(offered).toEqual(['进航']);
+    expect(navyReport(busy).navy?.choices.map(c=>c.operation)).toEqual(['sail']);
+  }
+});
+
 test('INTENT-001: 只编译宿主候选，分船令与同部陆军互斥，无目标时不写 targetId',()=>{
   const head={seatId:'seat',intentId:'order',sequence:0,weekIndex:2};
   const intents:unknown[]=[];
