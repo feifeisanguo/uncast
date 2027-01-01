@@ -13,7 +13,7 @@ export interface CityIntel extends Province {
 export interface Force {id:string; city:string; name:string; troops:number; morale:number; type:string; wounded:number; routed:number; dead:number; status:string}
 export interface Choice {
   id:string; group:string; name:string; hint:string; city?:string; target?:string; unit?:string; min?:number; max?:number; step?:number; amount?:number;
-  recipient?:string; teacher?:string; nominee?:string;
+  recipient?:string; teacher?:string; nominee?:string; office?:import('./ministers.ts').Office;
   // Ordered city IDs including both endpoints. Base route cost, not a unit's speed-adjusted ETA.
   itinerary?:{cities:string[]; weeks:number};
 }
@@ -22,6 +22,7 @@ export interface Engagement {unit:string; opponent:string; strengthBand?:number;
 export interface Front {
   works?:import('./works.ts').WorksView;
   mentorship?:import('./mentorship.ts').MentorshipView;
+  ministers?:import('./ministers.ts').MinistersView;
   history?:import('./history.ts').HistoryView;
   battles?:Engagement[];
   week:number; seq:number; window:string; phase:'month'|'week'|'battle'|'choice'|'waiting'|'end'|'paused';

@@ -12,6 +12,8 @@ import OrderList from './OrderList.vue';
 import Queue from './Queue.vue';
 import Works from './Works.vue';
 import Mentorship from './Mentorship.vue';
+import Ministers from './Ministers.vue';
+import { availableOffice } from '../ministers.ts';
 const props = defineProps<{ table:Table; game:Front; seatName:string; ui:CampaignUI }>();
 const emit = defineEmits<{ lobby:[] }>();
 const { city, unit, target, tab, group, choices, targets, visible, selectCity, selectUnit, all } = useSelection(() => props.game,props.table.seat,props.table.atlas.factions.find(f=>f.id===props.table.seat)?.capital);
@@ -23,7 +25,7 @@ const battle=computed(()=>props.game.phase==='battle' && !!props.game.battles?.l
 const cityName=(id?:string)=>props.game.cities.find(c=>c.id===id)?.name??'';
 const inScope=(c:Front['choices'][number])=>!cityOnly.value||c.city===city.value?.id;
 const groups=computed(()=>[...new Set(choices.value.filter(inScope).map(c=>c.group))]);
-const orders=computed(()=>visible.value.filter(c=>inScope(c)&&(!find.value.trim()||
+const orders=computed(()=>visible.value.filter(c=>availableOffice(c,props.game.choices,props.ui.draft.value)&&inScope(c)&&(!find.value.trim()||
   [cityName(c.city),cityName(c.target),props.game.units.find(u=>u.id===c.unit)?.name,c.name,c.group].some(s=>s?.includes(find.value.trim())))));
 const categories=computed(()=>[...new Set(props.game.reports.map(r=>r.category))]);
 const reports=computed(()=>reportsFor(props.game,reportType.value,query.value));
@@ -83,6 +85,7 @@ watch(categories,values=>{if(!values.includes(reportType.value))reportType.value
           <section v-if="tab==='城池'">
             <CitySheet v-if="city" :city="city" :atlas="table.atlas" :game="game" :ui="ui" :preview-id="previewId" @preview="preview" @unit="troop" @orders="localOrders"/>
             <p v-else>无可见城池</p>
+            <Ministers v-if="game.ministers" :game="game" :ui="ui"/>
             <Mentorship v-if="city && game.mentorship" :game="game" :ui="ui" :city="city.id"/>
           </section>
           <Works v-else-if="tab==='工艺' && game.works" :game="game" :ui="ui" :city="city?.id ?? ''"/>

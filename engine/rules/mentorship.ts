@@ -3,6 +3,7 @@ import type {Seat,TroopType} from '../../protocol/model.ts';
 import type {Person} from '../../protocol/plugin.ts';
 import {compare} from '../core/canonical.ts';
 import type {EraLife} from './era-life.ts';
+import {eraArt} from './era-arts.ts';
 
 export const aptitudeValues=Object.freeze({S:95,A:75,B:55,C:25});
 type Native={leadership:number;skill:string;technique:string;aptitude:Person['aptitude'];intelligence:number;might:number};
@@ -35,8 +36,7 @@ export function trainedTalent(state:MentorshipState,personId:string):{leadership
     technique:learned?.technique??null,skill:learned?.skill??null};
 }
 
-// The trial exposes one damage atom per style, not arbitrary executable effects
-// from a name. The learner uses their own stats, not their teacher's army.
+// The learner uses their own aptitude and stats, not the teacher's army or skill bonus.
 export function officerArts(state:MentorshipState,id:string,type:TroopType) {
   const native=state.native[id];
   if(!native||!Object.hasOwn(state.native,id))return [];
@@ -47,12 +47,10 @@ export function officerArts(state:MentorshipState,id:string,type:TroopType) {
   const available=[{source:'native',style:native},...(learned?[{source:'learned',style:learned}]:[])];
   return available.flatMap(({source,style})=>{
     if(!style.technique || (source==='learned'&&style.technique===native.technique))return [];
-    const command=trainedTalent(state,id)!.leadership;
-    const scholarship=['文化','鬼谋','说破','交涉','弁舌','人德','商业','农业'].includes(style.skill);
-    const ability=scholarship?native.intelligence:native.might;
-    const powerPermille=1000+aptitude+command+ability;
+    const art=eraArt(style.technique,aptitude,learned?.leadership??native.leadership,native.might);
+    if(art.effect==='volley'&&type!=='crossbow')return [];
     return [{id:`era.${id}.${source}`,name:style.technique,skill:style.skill,source,
-      commandCost:20 as const,powerPermille,slot:1 as const,distance:1 as const}];
+      commandCost:20 as const,slot:1 as const,...art}];
   });
 }
 

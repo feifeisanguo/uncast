@@ -2,6 +2,8 @@ import type { Briefing } from '../../engine/core/briefing.ts';
 import type { Front, Force, CityIntel } from '../../web/campaign.ts';
 import { card, policies, tacticsView, warView, type Catalog } from './orders.ts';
 import { standingView } from './standing.ts';
+import { ministerReport } from './ministers.ts';
+import { officeNames } from '../../web/ministers.ts';
 
 type Life={world:null|{status:'continuing'|'deadline'|'dominance';monthId:number;leaders:string[]};
   achieved:boolean|null; faction:null|{achieved:boolean}; titles?:string[];
@@ -82,8 +84,14 @@ export function report(b:Briefing,c:Catalog,history?:Front['history'],mentorship
   for(const t of tactics.reports)note(t.weekIndex,'战报',`${unitLabel(t.attackerUnitId)} 对 ${unitLabel(t.targetUnitId)} · 第 ${t.round} 轮 · ${verdict[t.result]??'交战'}，双方损失 ${t.attackerLoss} / ${t.defenderLoss}。`);
   for(const a of (b.view.court as {agreements:{a:string;b:string;monthIndex:number}[]}).agreements)
     note(a.monthIndex*4,'外交',`${faction(a.a)}与${faction(a.b)}本月停战。`);
+  const ministers=ministerReport(b);
   if(history){
     const names=new Map(history.people.map(p=>[String(p.id),p.name]));
+    for(const {office,week,personId,previousId} of ministers?.changes??[]){
+      const title=officeNames[office],before=previousId&&names.get(previousId),after=personId&&names.get(personId);
+      if(after)note(week,'重臣',title+' · '+after+(before?'接替'+before:'就任')+'。');
+      else if(before)note(week,'重臣',title+' · '+before+'卸任。');
+    }
     for(const a of life.postings??[]){
       const officer=names.get(a.personId);
       if(officer&&c.names.has(a.unitId))note(a.week,'人事',`${unitLabel(a.unitId)}改由${officer}领军。`);
@@ -104,5 +112,5 @@ export function report(b:Briefing,c:Catalog,history?:Front['history'],mentorship
   const months=c.deadline??36;
   const objective=`法理 ${owned}/${cities.length} 城 · 连续两月占六成即胜，否则第 ${months} 月按城数定局。${life.titles?.length?'称号：'+life.titles.join('、'):''}`;
   const outcome=world&&finished(b)?`${world.status==='dominance'?'天下归一':months===36?'三年期满':`第 ${months} 月期满`} · ${world.leaders.length?world.leaders.map(faction).join('、')+'领先':'无胜者'}。本势力目标${life.faction?.achieved?'达成':'未达成'}，个人志愿${life.achieved?'达成':'未达成'}。`:'';
-  return {cities,units,objective,outcome,reports:reports.reverse().sort((a,b)=>b.week-a.week).slice(0,80)};
+  return {...(ministers?{ministers:{cityId:ministers.cityId,slots:ministers.slots}}:{}),cities,units,objective,outcome,reports:reports.reverse().sort((a,b)=>b.week-a.week).slice(0,80)};
 }

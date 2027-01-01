@@ -1,5 +1,6 @@
 import type { Room } from '../../engine/core/room.ts';
 import { mentorOrders } from './mentorship.ts';
+import { ministerOrders } from './ministers.ts';
 import { worksOrders } from './works.ts';
 import { standingOrders } from './standing.ts';
 import type { Briefing } from '../../engine/core/briefing.ts';
@@ -117,8 +118,12 @@ function battle(b:Briefing,c:Catalog,w:Window,add:Add){
     const points=tacticsView(b).commands.find(x=>x.unitId===unit)?.command??catalog.command;
     for(const art of u.arts??[]){
       if(art.commandCost>points)continue;
+      if(w.sideWave===2&&(art.effect==='guard'||art.effect==='rally'))continue;
+      const kind=art.effect==='volley'?'齐射（射程 2，仅弩兵先击）':art.effect==='guard'?'固守（本轮防御提升，不主动出击）':
+        art.effect==='rally'?'鼓舞（接触后回复士气，不主动出击）':'强攻（近距强击）';
+      const potency=art.effect==='assault'||art.effect==='volley'?`威力 ${art.powerPermille}‰`:'不直接造成伤害';
       add({...ref,name:`${art.source==='learned'?'师传':'本领'} · ${art.name}`,
-        hint:`${art.skill} · 近战强击 ${art.powerPermille}‰ · 指挥消耗 ${art.commandCost}。`},
+        hint:`${art.skill} · ${kind} · ${potency} · 指挥消耗 ${art.commandCost}。`},
         order('technique',{techniqueId:art.id}));
     }
     for(const t of catalog.techniques){
@@ -156,6 +161,7 @@ export function desk(b:Briefing,c:Catalog,w:Window){
     }
   }
   if(w.phase==='M2'||w.phase==='W0')worksOrders(b,add,w.phase);
+  if(w.phase==='W0')ministerOrders(b,add);
   if(w.phase==='W4'){limit=Math.min(w.slots?.length??0,w.slots?.[0]?.remaining??0);battle(b,c,w,add);}
   if(w.phase==='C5'){
     limit=1;
@@ -176,6 +182,7 @@ export function desk(b:Briefing,c:Catalog,w:Window){
       const key=choice.group==='研习'?'research':choice.group==='战术方针'?`standing.${choice.unit}`:
         choice.unit?`unit.${choice.unit}`:choice.group==='内政'?`policy.${choice.city}`:choice.id;
       const reserved=[key];
+      if(choice.office)reserved.push(`office.${choice.office}`);
       if(choice.nominee)reserved.push(`nominee.${choice.nominee}`);
       if(choice.teacher)reserved.push(`unit.${choice.teacher}`);
       if(choice.recipient)reserved.push(`unit.${choice.recipient}`);

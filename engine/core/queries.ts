@@ -1,4 +1,4 @@
-import type {Context,DomainInputs,Notice,TacticalLock,TacticalProfile} from '../../protocol/domain.ts';
+import type {Context,DomainInputs,Notice,TacticalLock,TacticalProfile,Technique} from '../../protocol/domain.ts';
 import type {Roster,Shipment} from '../../protocol/model.ts';
 import type {GameplayRules} from '../../protocol/plugin.ts';
 import {rewardPayment} from '../ledgers/receipts.ts';
@@ -37,7 +37,7 @@ function tacticalInputs(extras:Inputs,domains:Inputs):DomainInputs{
       const own=rosters?.find(r=>r.unitId===id);
       if(!catalog||!own)return;
       const {troopType}=own;
-      const techniques=catalog.techniques.map(({id,slot,commandCost,powerPermille,range})=>Object.freeze({
+      const techniques:Technique[]=catalog.techniques.map(({id,slot,commandCost,powerPermille,range})=>Object.freeze({
         id,slot,commandCost,powerPermille,troopType,atom:'damage' as const,
         distance:range==='weapon'?(troopType==='crossbow'?2 as const:1 as const):range}));
       const posted=life?.era?.commanders.find(c=>c.unitId===id)?.personId;
@@ -51,7 +51,7 @@ function tacticalInputs(extras:Inputs,domains:Inputs):DomainInputs{
       if(person&&life?.mentorship)for(const art of officerArts(life.mentorship,person,troopType)){
         if(techniques.some(t=>t.id===art.id))throw Error('DUPLICATE_TECHNIQUE');
         techniques.push(Object.freeze({id:art.id,slot:art.slot,commandCost:art.commandCost,powerPermille:art.powerPermille,
-          troopType,atom:'damage' as const,distance:art.distance}));
+          troopType,atom:'damage' as const,distance:art.distance,effect:art.effect,name:art.name}));
       }
       const profile=Object.freeze({unitId:id,command:catalog.command,...(talent?{leadership:talent.leadership}:{}),
         aptitude:field?.aptitude??Object.freeze({}),techniques:Object.freeze(techniques)});

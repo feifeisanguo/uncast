@@ -12,6 +12,8 @@ export const specs = {
   found:{phase:'W0',wal:1,fields:{cityId:'city'}},
   trialDeath:{phase:'C1',wal:0,fields:{confirm:'flag'}},
   appointGeneral:{phase:'W0',wal:1,fields:{unitId:'unit',personId:'id'}},
+  appointMinister:{phase:'W0',wal:1,fields:{personId:'id',office:['chancellor','marshal']}},
+  dismissMinister:{phase:'W0',wal:1,fields:{office:['chancellor','marshal']}},
   mentor:{phase:'W0',wal:1,fields:{teacherUnitId:'unit',studentUnitId:'unit'}},
   preset:{phase:'W0',wal:0,fields:{first:'id'},optional:{second:'id',third:'id'}},
   choose:{phase:'C5',wal:0,fields:{cardId:'id'},optional:{optionId:'id',offerId:'id'}},

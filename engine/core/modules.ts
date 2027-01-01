@@ -6,6 +6,7 @@ import {domainFrame,domainNotices,openDraft} from './slices.ts';
 import {officeScope} from './visibility.ts';
 import {mentorView} from '../rules/mentorship.ts';
 import {appointmentView,appointmentRecords} from '../rules/appointments.ts';
+import {generalPool,ministerBattle,ministerView} from '../rules/era-ministers.ts';
 import {domainInputs} from './queries.ts';
 import {economy,reservedGold} from '../rules/economy.ts';
 import {intel} from '../rules/intel.ts';
@@ -50,8 +51,9 @@ export function views(world:HostFrame,seat:Seat,gameplay?:GameplayRules,archive?
       if(!('era' in view))throw Error('MISSING_ERA_VIEW');
       // The register is public once a person appears, their military assignment is not.
       const era={...view.era,commanders:view.era.commanders.filter(row=>scope.units.has(row.unitId))};
+      const ministers=scope.active?ministerView(life.era,visible,seat,life):undefined;
       return [id,structuredClone({...view,era,mentorship:mentorView(life.mentorship,life.era,visible,seat),
-        nominees:scope.active?appointmentView(life.era,visible,seat):[],
+        ...(ministers?{ministers}:{}),nominees:scope.active?appointmentView(generalPool(life.era),visible,seat):[],
         postings:scope.active?appointmentRecords(life.era,seat):[]})];
     }
     if(id==='economy'&&(state as {works?:unknown}).works){
@@ -114,12 +116,18 @@ export function runModules(s:HostFrame,w:Window,expected:Net,only:'orders'|'auto
         besiegedIds:w.besiegedIds,hungryIds:w.hungryIds,
         lockedIds:[...new Set([...w.lockedIds,...(id==='war'?[]:warCommitments(states.war))])],
         states:domainInputs(id,states,w.states,proposed),events:domainNotices(id,history)};
-      if(order&&actor&&((id==='economy'&&(states.economy as {works?:unknown}).works&&['equip','transferFleet','study'].includes(order.action))||
+      const scopedWorld={...draft.world,domains:states,pendingAccess:(w.states.pendingAccess as string[]|undefined)??[]};
+      if(id==='tactics'&&w.phase==='W4'&&(states.economy as {works?:unknown}|undefined)?.works){
+        const people=states.life as LifeState|undefined;
+        if(people?.era?.ministers?.length)ctx.states=ministerBattle(people,ctx,seat=>officeScope(scopedWorld,seat));
+      }
+      const minister=id==='life'&&(order?.action==='appointMinister'||order?.action==='dismissMinister');
+      if(order&&actor&&(minister||(id==='economy'&&(states.economy as {works?:unknown}).works&&['equip','transferFleet','study'].includes(order.action))||
         (id==='life'&&['mentor','appointGeneral'].includes(order.action)))){
-        const scope=officeScope({...draft.world,domains:states,pendingAccess:(w.states.pendingAccess as string[]|undefined)??[]},actor);
+        const scope=officeScope(scopedWorld,actor);
         if(!scope.active)return fail('NOT_AUTHORIZED');
         const posting=order.action==='mentor'?[order.args.teacherUnitId,order.args.studentUnitId]:[order.args.unitId];
-        if(id==='life'&&posting.some(id=>{
+        if(id==='life'&&!minister&&posting.some(id=>{
           const u=draft.world.units.find(row=>row.id===id);
           return !u||!scope.units.has(u.id)||!scope.cities.has(u.cityId);
         }))return fail('NOT_AUTHORIZED');

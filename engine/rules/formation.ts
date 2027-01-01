@@ -1,4 +1,5 @@
 // W4 border adaptation (BTL-004/007–010/016). Absent tactical facts retain aptitude B and ordinary strikes.
+import type {TechniqueEffect} from '../../protocol/domain.ts';
 import type {Border,Cohort,Roster,TroopType,Unit} from '../../protocol/model.ts';
 import {compare} from '../core/canonical.ts';
 
@@ -42,7 +43,7 @@ export function components(r:Roster,opening?:readonly Component[]):Component[]{
 
 export interface TacticalSide {
   hold?:boolean;advance?:boolean;home?:boolean;charged?:boolean;forcedMelee?:boolean;
-  aptitude?:Partial<Record<TroopType,'S'|'A'|'B'|'C'>>;powerPermille?:number;commandCost?:number;
+  aptitude?:Partial<Record<TroopType,'S'|'A'|'B'|'C'>>;powerPermille?:number;commandCost?:number;effect?:TechniqueEffect;
 }
 export type Field=Pick<Border,'terrain'|'distance'>&{tactical?:{attacker:TacticalSide;defender:TacticalSide;distance:1|2}};
 const sheltered=(field:Field)=>field.terrain==='forest'||field.terrain==='mountain';
@@ -68,8 +69,12 @@ export function spiritDelta(parts:readonly Pick<Component,'grade'|'n'>[],delta:n
   return delta<0&&size?-size:size;
 }
 export function contactMorale(unit:Unit,parts:readonly Component[],field:Field,side?:TacticalSide):Unit{
-  const {penalty}=crossbowContact(parts,field,side);if(!penalty)return unit;
-  return {...unit,morale:Math.max(0,unit.morale+spiritDelta(parts,-penalty))};
+  // Rally is an opening melee action. Apply it after contact, never revive a rout.
+  const {penalty}=crossbowContact(parts,field,side);
+  const rally=side?.effect==='rally'&&field.distance===1;
+  if(!penalty&&!rally)return unit;
+  const morale=Math.max(0,unit.morale+spiritDelta(parts,-penalty));
+  return {...unit,morale:rally&&morale?Math.min(100,morale+15):morale};
 }
 export const aptitudes={S:1200,A:1100,B:1000,C:850};
 function score(grade:Grade,modifier:number,fit=1000,aptitude=1000):number{
@@ -97,12 +102,15 @@ export function modifierFor(r:Roster,morale:number,target:Roster,attacking:boole
 export function damageWeights(attackers:readonly Component[],defenders:readonly Component[],
   attackerMorale:number,defenderMorale:number,field:Field & {strikePower?:number},targetIsDefender:boolean){
   const side=targetIsDefender?field.tactical?.attacker:field.tactical?.defender;
-  const ranged=field.distance===2&&!side?.forcedMelee;
+  const target=targetIsDefender?field.tactical?.defender:field.tactical?.attacker;
+  const guard=target?.effect==='guard'?500:0;
+  // A volley locked at two fires with bows only, even against a simultaneous advance.
+  const ranged=side?.effect==='volley'||field.distance===2&&!side?.forcedMelee;
   const actors=attackers.filter(p=>!ranged||p.id==='crossbow');
   const {fit}=crossbowContact(attackers,field,side);
   const terrain=sheltered(field)||(field.terrain==='street'&&targetIsDefender)?200:0;
   const columns=defenders.map(d=>{
-    const defense=score(d.grade,1000+high(d.grade,defenderMorale)+terrain);
+    const defense=score(d.grade,1000+high(d.grade,defenderMorale)+terrain+guard);
     let attack=0n;
     for(const a of actors){
       const modifier=1000+high(a.grade,attackerMorale)+counter(a.id,d.id)+(ranged?200:0);

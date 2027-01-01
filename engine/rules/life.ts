@@ -6,8 +6,13 @@ import { attrition, feed } from './domain.ts';
 import { applyAttritionToRoster, verifyRoster } from './roster.ts';
 import {mentor,type MentorshipState} from './mentorship.ts';
 import {appoint} from './appointments.ts';
-import { eraView, nextEraMonth, planEraClose, type EraLife } from './era-life.ts';
-export { initializeEraLife } from './era-life.ts';
+import { eraView, nextEraMonth, planEraClose, initializeEraLife as initialize } from './era-life.ts';
+import {appointMinister,generalPool,registerMinisters,successionReservations,vacateMinisters,type MinisterEra} from './era-ministers.ts';
+
+export function initializeEraLife(...args:Parameters<typeof initialize>){
+  initialize(...args);
+  registerMinisters(args[0].era!,args[3]);
+}
 
 // LIFE trial profile. neutral is reserved for cities without any of the three powers.
 // A roleless seat there starts with its own genesis stores, never a share of the city.
@@ -80,7 +85,7 @@ type Holding = {cityId:string;interimHolderId:string|null;contested:boolean;sinc
   petition:{seatId:string;intentId:string;weekIndex:number;since:number}|null};
 type Outcome = {monthId:number;leaders:string[];status:'continuing'|'dominance'|'deadline'};
 export type LifeState = {
-  era?:EraLife;
+  era?:MinisterEra;
   mentorship?:MentorshipState;
   lives:Life[];holdings:Holding[];moves:{characterId:string;cityId:string}[];
   deaths:{characterId:string;deathEventId:string}[];claims:{seatId:string;characterId:string}[];
@@ -282,7 +287,7 @@ function observe(seat:Seat,world:Frame) {
 }
 function settleDeaths(s:LifeState,ctx:Context,events:Notice[],edit:EditLife) {
   const {world,weekIndex}=ctx;
-  const batch=s.era&&planEraClose(s.era,s,world,weekIndex);
+  const batch=s.era&&planEraClose(s.era,successionReservations(s.era,s),world,weekIndex);
   if(s.era&&!batch) return;
   const dying=batch?.dying??new Set(s.deaths.map(d=>d.characterId));
   const deaths=batch?Array.from(dying,characterId=>({characterId,deathEventId:`era.${characterId}`})):
@@ -338,7 +343,7 @@ function settleDeaths(s:LifeState,ctx:Context,events:Notice[],edit:EditLife) {
     emit(events,'authority','participationChanged',{seatId:seat.id,previousId:characterId,characterId:null,mode:'observe',weekIndex});
   }
   if(batch) {
-    s.era=batch.era;
+    s.era=vacateMinisters(batch.era,batch.dying);
     s.appointments=s.appointments.filter(a=>!dying.has(a.characterId));
     for(const {seat,previousId,successor} of batch.replacements) {
       // The office, controller and faction survive even an interregnum.
@@ -646,11 +651,11 @@ function issue(s:LifeState,ctx:Context,i:Action,out:Result<LifeState>,edit:EditL
   const l=person(s,actor.characterId);
   if(!l||!alive(l)) return 'outOfScope';
   switch(i.action) {
-    case 'appointGeneral': {
+    case 'appointMinister':case 'dismissMinister':case 'appointGeneral': {
       if(!s.era)return 'outOfScope';
-      const result=appoint(s.era,ctx,i);
+      const result=i.action==='appointGeneral'?appoint(generalPool(s.era),ctx,i):appointMinister(s.era,ctx,i,s);
       if(result.reject)return result.reject;
-      s.era=result.era;out.events.push(...result.events);return;
+      s.era={...result.era,pool:s.era.pool};out.events.push(...result.events);return;
     }
     case 'mentor': {
       if(!s.era||!s.mentorship)return 'outOfScope';

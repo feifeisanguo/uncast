@@ -3,6 +3,7 @@ import type {Roster} from '../../protocol/model.ts';
 import type {EraWorks} from './era-works.ts';
 import type {LifeState} from './life.ts';
 import {activeHeadcount,gradeOf} from './formation.ts';
+import {ministerEconomy} from './era-ministers.ts';
 
 // A course conveys one additional word, even when the two tactics have the
 // same name. A former teacher's current office is irrelevant to the graduate.
@@ -49,7 +50,7 @@ export function localTalents(life:LifeState,{world,lockedIds,besiegedIds,weekInd
       cities.set(cityId,skills);
     }
   }
-  return {
+  return ministerEconomy(life.era!,world,{
     study:(faction:string)=>scholars.has(faction)?5:0,
     refund:(unitId:string,paid:number)=>drills.has(unitId)?Math.floor(paid/10):0,
     exposes:(cityId:string)=>cities.get(cityId)?.has('说破')===true,
@@ -58,7 +59,7 @@ export function localTalents(life:LifeState,{world,lockedIds,besiegedIds,weekInd
       return {gold:(s?.has('商业')?24:0)+(s?.has('交涉')?16:0),grain:s?.has('农业')?32:0,
         security:s?.has('巡察')?2:0,morale:(s?.has('人德')?3:0)+(s?.has('弁舌')?4:0)};
     }
-  };
+  },id=>cities.has(id),id=>truce(id,weekIndex));
 }
 
 // Only actual, locked field participants get a panel. This modifies the

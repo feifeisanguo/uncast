@@ -91,11 +91,18 @@ export function resolveTechnique(p:TacticalProfile,id:string,parts:readonly Part
   const t=p.techniques.find(x=>x.id===id);
   if(!t)return 'UNKNOWN_TECHNIQUE';
   if(t.atom!=='damage'||![20,40,60].includes(t.commandCost)||!Number.isSafeInteger(t.powerPermille)||t.powerPermille<0)return 'UNKNOWN_ATOM';
+  if(t.effect!==undefined){
+    if(!['assault','volley','guard','rally'].includes(t.effect))return 'UNKNOWN_ATOM';
+    if(t.effect==='volley'&&t.troopType!=='crossbow')return 'INVALID_APTITUDE';
+    if(t.distance!==(t.effect==='volley'?2:1))return 'OUT_OF_RANGE';
+  }
   const available={S:3,A:2,B:1,C:0}[p.aptitude[t.troopType]??'B'];
   if(![1,2,3].includes(t.slot)||t.slot>available||!parts.some(x=>x.id===t.troopType&&x.n>0))return 'INVALID_APTITUDE';
   if(distance!==t.distance||distance===2&&t.troopType!=='crossbow')return 'OUT_OF_RANGE';
   if(p.command<t.commandCost)return 'INSUFFICIENT_COMMAND';
-  return {command:p.command-t.commandCost,commandCost:t.commandCost,powerPermille:t.powerPermille};
+  const support=t.effect==='guard'||t.effect==='rally';
+  return {command:p.command-t.commandCost,commandCost:t.commandCost,powerPermille:support?0:t.powerPermille,
+    ...(t.effect?{effect:t.effect}:{})};
 }
 
 function reserve(s:State,ctx:Context,i:Action):string|undefined{
@@ -155,6 +162,10 @@ function resolveSide(s:State,ctx:Context,lock:Lock,u:Unit,i:Instruction):Tactica
     if(!p)return 'UNKNOWN_TECHNIQUE';
     const hit=resolveTechnique({...p,command:recoverCommand(p)},i.techniqueId!,parts,side.advance?1:distance);
     if(typeof hit==='string')return hit;
+    // The reply window sees an already settled hit. Never charge for a
+    // retroactive defense. Zero power (not hold) still records command spent.
+    if((hit.effect==='guard'||hit.effect==='rally')&&sideWave(lock,u.id)===2)return 'OPENING_REQUIRED';
+    if(hit.effect)side.effect=hit.effect;
     side.commandCost=hit.commandCost;side.powerPermille=hit.powerPermille;
   }
   return side;

@@ -15,7 +15,9 @@ export interface Frame extends Genesis {
 }
 // Transaction-local capabilities, never part of a snapshot, notice or seat view.
 export type TacticalLock=Readonly<{battleId:string;attackerUnitId:string;targetUnitId:string;order?:'attacker'|'defender'|'simultaneous'}>;
-export type Technique=Readonly<{id:string;troopType:TroopType;slot:1|2|3;commandCost:20|40|60;distance:1|2;atom:'damage';powerPermille:number}>;
+export type TechniqueEffect='assault'|'volley'|'guard'|'rally';
+export type Technique=Readonly<{id:string;troopType:TroopType;slot:1|2|3;commandCost:20|40|60;distance:1|2;atom:'damage';
+  powerPermille:number;effect?:TechniqueEffect;name?:string}>;
 export type TacticalProfile=Readonly<{unitId:string;command:number;leadership?:number;home?:boolean;formation?:boolean;
   aptitude:Readonly<Partial<Record<TroopType,'S'|'A'|'B'|'C'>>>;techniques:readonly Technique[]}>;
 export type DomainInputs=Readonly<{
